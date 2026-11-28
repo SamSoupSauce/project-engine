@@ -1,4 +1,6 @@
 {
+  "shade_break_force": 4.0,
+  "bulb_break_force": -1.0,
   "bodies": [
     {
       "id": "lamp_table_ceramic",

@@ -102,6 +102,12 @@ func TestBuildLampCreatesBodyShadeBulbAndLight(t *testing.T) {
 	if len(scene.Root.Children) != 1 || scene.Root.Children[0] != asm.Root {
 		t.Fatal("assembled lamp root was not added to the scene")
 	}
+	if bc := findBreakableNode(t, asm.Shade); bc.BreakForce != 4.0 || bc.Infinite() {
+		t.Fatalf("shade break force = %v, want 4.0", bc.BreakForce)
+	}
+	if bc := findBreakableNode(t, asm.Bulb); !bc.Infinite() {
+		t.Fatalf("bulb break force = %v, want infinite (-1)", bc.BreakForce)
+	}
 }
 
 func TestBuildLampRejectsIncompatiblePartsWithoutPartialScene(t *testing.T) {

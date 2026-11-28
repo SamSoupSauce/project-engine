@@ -9,6 +9,37 @@ Lamps are assembled from three data-driven parts:
 The source catalog is `assets/lamps/catalog.json`. The Go assembler is
 `pkg/props/lamp.go` (`LoadLampCatalog`, `Catalog.Build`).
 
+## Common Node type
+
+All modular props use the recursive type in `pkg/props/modular.go`:
+
+```go
+type Node struct {
+    ID       string
+    Pool     []GameObjectOption // empty = this node summons no object
+    Children []NodeChild
+}
+
+type NodeChild struct {
+    Node       *Node
+    BreakForce float32 // -1 means infinite (never breaks)
+}
+```
+
+The pool holds GameObject templates, not live instances. An empty pool is a
+valid structural node: nothing is spawned for it, but its child Nodes can still
+be assembled. The assembler attaches a `BreakableNodeComponent` to every spawned
+child carrying that child link's `BreakForce`; a future physics pass can turn it
+into a Jolt breakable joint. `Node.Validate` rejects duplicate IDs, cycles,
+negative weights, and break forces other than `-1` or `>= 0`.
+
+Compatibility filters live on the selected parent option:
+
+```json
+"child_filters": { "shade": ["lamp_shade_small"], "bulb": ["lamp_bulb_e26"] },
+"child_offsets": { "shade": [0, 0.55, 0], "bulb": [0, 0.58, 0] }
+```
+
 ## Compatibility
 
 A body accepts a shade or bulb when the part has at least one tag in the

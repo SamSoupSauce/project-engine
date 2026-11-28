@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
@@ -23,12 +22,8 @@ import (
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
 )
 
-// LampLight describes the point light carried by a bulb archetype.
-type LampLight struct {
-	Color     [3]float32 `json:"color"`
-	Intensity float32    `json:"intensity"`
-	Range     float32    `json:"range"`
-}
+// LampLight is kept as a compatibility alias for the generic LightSpec.
+type LampLight = LightSpec
 
 // LampBody is the base part of a lamp. Its accepted tag lists determine which
 // shades and bulbs can be mounted.
@@ -59,9 +54,11 @@ type LampPart struct {
 
 // LampCatalog is the on-disk lamp part library.
 type LampCatalog struct {
-	Bodies []LampBody `json:"bodies"`
-	Shades []LampPart `json:"shades"`
-	Bulbs  []LampPart `json:"bulbs"`
+	Bodies          []LampBody `json:"bodies"`
+	Shades          []LampPart `json:"shades"`
+	Bulbs           []LampPart `json:"bulbs"`
+	ShadeBreakForce float32    `json:"shade_break_force,omitempty"`
+	BulbBreakForce  float32    `json:"bulb_break_force,omitempty"`
 }
 
 // LoadLampCatalog reads and validates a lamp catalog JSON file.
@@ -203,9 +200,82 @@ type LampBuildOptions struct {
 	AssetRoot string
 }
 
-// Build assembles a lamp from bodyID, optional shadeID, and optional bulbID.
-// All parts are validated and loaded before the root is added to the scene, so a
-// failed build never leaves a partial lamp behind.
+// Node converts the lamp catalog into the common modular node structure.
+// Bodies are the root pool; shade and bulb are child nodes whose break forces
+// are 4 N (shade) and infinite (bulb).
+func (c *LampCatalog) Node() *Node {
+	if c == nil {
+		return nil
+	}
+	root := &Node{ID: "lamp"}
+	for i := range c.Bodies {
+		b := &c.Bodies[i]
+		root.Pool = append(root.Pool, GameObjectOption{
+			ID:       b.ID,
+			Name:     b.DisplayName,
+			Model:    b.Model,
+			Material: b.Material,
+			Tags:     b.Tags,
+			Mass:     b.Mass,
+			Static:   b.Static,
+			ChildFilters: map[string][]string{
+				"shade": b.AcceptedShadeTags,
+				"bulb":  b.AcceptedBulbTags,
+			},
+			ChildOffsets: map[string][3]float32{
+				"shade": b.ShadeSocket,
+				"bulb":  b.BulbSocket,
+			},
+		})
+	}
+	shadeNode := &Node{ID: "shade"}
+	for i := range c.Shades {
+		p := &c.Shades[i]
+		shadeNode.Pool = append(shadeNode.Pool, GameObjectOption{
+			ID:       p.ID,
+			Name:     p.DisplayName,
+			Model:    p.Model,
+			Material: p.Material,
+			Tags:     p.Tags,
+			Scale:    p.Scale,
+		})
+	}
+	bulbNode := &Node{ID: "bulb"}
+	for i := range c.Bulbs {
+		p := &c.Bulbs[i]
+		bulbNode.Pool = append(bulbNode.Pool, GameObjectOption{
+			ID:       p.ID,
+			Name:     p.DisplayName,
+			Model:    p.Model,
+			Material: p.Material,
+			Tags:     p.Tags,
+			Scale:    p.Scale,
+			Light:    p.Light,
+		})
+	}
+	root.Children = []NodeChild{
+		{Node: shadeNode, BreakForce: c.shadeBreakForce()},
+		{Node: bulbNode, BreakForce: c.bulbBreakForce()},
+	}
+	return root
+}
+
+func (c *LampCatalog) shadeBreakForce() float32 {
+	if c != nil && c.ShadeBreakForce != 0 {
+		return c.ShadeBreakForce
+	}
+	return 4.0
+}
+
+func (c *LampCatalog) bulbBreakForce() float32 {
+	if c != nil && c.BulbBreakForce != 0 {
+		return c.BulbBreakForce
+	}
+	return InfiniteBreakForce
+}
+
+// Build assembles a lamp through the shared modular Node assembler. Explicit
+// part IDs are pinned; an empty shadeID or bulbID deliberately skips that node.
 func (c *LampCatalog) Build(bodyID, shadeID, bulbID string, opts LampBuildOptions) (*LampAssembly, error) {
 	if c == nil {
 		return nil, fmt.Errorf("lamps: catalog is nil")
@@ -237,124 +307,52 @@ func (c *LampCatalog) Build(bodyID, shadeID, bulbID string, opts LampBuildOption
 		}
 	}
 
-	id := strings.TrimSpace(opts.ID)
-	if id == "" {
-		id = body.ID
-	}
-	name := strings.TrimSpace(opts.Name)
-	if name == "" {
-		name = body.DisplayName
-	}
-	if name == "" {
-		name = id
-	}
-	scale := opts.Scale
-	if scale == (engine.Vector3{}) {
-		scale = engine.NewVector3(1, 1, 1)
-	}
-
-	root := engine.NewGameObject(id, name)
-	tc := engine.NewTransformComponent()
-	tc.SetPosition(opts.Position)
-	tc.SetRotation(opts.Rotation)
-	tc.SetScale(scale)
-	root.AddComponent(tc)
-	bodyMesh, err := newLampMeshComponent(opts.AssetRoot, body.Model)
-	if err != nil {
-		return nil, fmt.Errorf("lamps: body %q: %w", body.ID, err)
-	}
-	root.AddComponent(bodyMesh)
-	root.AddComponent(engine.NewMeshRenderable())
-	if body.Material != "" {
-		root.AddComponent(components.NewMaterialComponent(body.Material, nil))
-	}
-	if opts.World != nil {
-		rb := components.NewRigidBodyComponent(opts.World)
-		rb.Mass = body.Mass
-		rb.Material = body.Material
-		rb.ShapeName = "convex_hull"
-		if body.Static {
-			rb.BodyType = engine.BodyStatic
-		}
-		root.AddComponent(rb)
-	}
-
-	asm := &LampAssembly{Root: root, Body: root, BodySpec: body}
-
+	pins := map[string]string{"lamp": body.ID}
+	skip := map[string]bool{}
 	if shade != nil {
-		child, err := buildLampPart(opts.AssetRoot, shade, &body.ShadeSocket, id+"_shade", shade.DisplayName)
-		if err != nil {
-			return nil, fmt.Errorf("lamps: shade %q: %w", shade.ID, err)
-		}
-		root.AddChild(child)
-		asm.Shade = child
-		asm.ShadeSpec = shade
+		pins["shade"] = shade.ID
+	} else {
+		skip["shade"] = true
 	}
-
 	if bulb != nil {
-		child, err := buildLampPart(opts.AssetRoot, bulb, &body.BulbSocket, id+"_bulb", bulb.DisplayName)
-		if err != nil {
-			return nil, fmt.Errorf("lamps: bulb %q: %w", bulb.ID, err)
-		}
-		if bulb.Light != nil {
-			pl := components.NewPointLightComponent()
-			pl.SetColor(bulb.Light.Color[0], bulb.Light.Color[1], bulb.Light.Color[2])
-			pl.SetIntensity(bulb.Light.Intensity)
-			pl.Range = bulb.Light.Range
-			child.AddComponent(pl)
-			asm.Light = pl
-		}
-		root.AddChild(child)
-		asm.Bulb = child
-		asm.BulbSpec = bulb
+		pins["bulb"] = bulb.ID
+	} else {
+		skip["bulb"] = true
 	}
 
-	if opts.Scene != nil {
-		opts.Scene.AddObject(root)
-	}
-	return asm, nil
-}
-
-func buildLampPart(assetRoot string, part *LampPart, socket *[3]float32, id, fallbackName string) (*engine.GameObject, error) {
-	name := strings.TrimSpace(part.DisplayName)
-	if name == "" {
-		name = fallbackName
-	}
-	if name == "" {
-		name = part.ID
-	}
-	obj := engine.NewGameObject(id, name)
-	tc := engine.NewTransformComponent()
-	tc.SetPosition(engine.NewVector3(socket[0], socket[1], socket[2]))
-	if part.Scale != ([3]float32{}) {
-		tc.SetScale(engine.NewVector3(part.Scale[0], part.Scale[1], part.Scale[2]))
-	}
-	obj.AddComponent(tc)
-	mc, err := newLampMeshComponent(assetRoot, part.Model)
+	asm, err := Assemble(c.Node(), ModularBuildOptions{
+		ID:        opts.ID,
+		Name:      opts.Name,
+		Position:  opts.Position,
+		Rotation:  opts.Rotation,
+		Scale:     opts.Scale,
+		Scene:     opts.Scene,
+		World:     opts.World,
+		AssetRoot: opts.AssetRoot,
+		Pins:      pins,
+		SkipNodes: skip,
+	})
 	if err != nil {
 		return nil, err
 	}
-	obj.AddComponent(mc)
-	obj.AddComponent(engine.NewMeshRenderable())
-	if part.Material != "" {
-		obj.AddComponent(components.NewMaterialComponent(part.Material, nil))
+	out := &LampAssembly{
+		Root:      asm.Root,
+		Body:      asm.ByNode["lamp"],
+		Shade:     asm.ByNode["shade"],
+		Bulb:      asm.ByNode["bulb"],
+		BodySpec:  body,
+		ShadeSpec: shade,
+		BulbSpec:  bulb,
 	}
-	return obj, nil
-}
-
-func newLampMeshComponent(assetRoot, model string) (*engine.MeshComponent, error) {
-	if strings.TrimSpace(model) == "" {
-		return nil, fmt.Errorf("empty model path")
+	if out.Bulb != nil {
+		for _, c := range out.Bulb.Components {
+			if pl, ok := c.(*components.PointLightComponent); ok {
+				out.Light = pl
+				break
+			}
+		}
 	}
-	path := model
-	if !filepath.IsAbs(path) && assetRoot != "" {
-		path = filepath.Join(assetRoot, model)
-	}
-	mc := engine.NewMeshComponent(path)
-	if mc.LoadErr != nil {
-		return nil, mc.LoadErr
-	}
-	return mc, nil
+	return out, nil
 }
 
 func tagsIntersect(a, b []string) bool {
