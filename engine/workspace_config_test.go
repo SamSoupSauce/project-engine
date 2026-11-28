@@ -98,3 +98,29 @@ func TestWorkspaceConfigOverridesFromFileAndCLI(t *testing.T) {
 		t.Fatalf("expected error for missing explicit --config file")
 	}
 }
+
+func TestTicket28ThemePathDefaultAndOverride(t *testing.T) {
+	tmp := t.TempDir()
+
+	_, paths, err := LoadWorkspaceConfig(tmp, true, "")
+	if err != nil {
+		t.Fatalf("LoadWorkspaceConfig: %v", err)
+	}
+	want := filepath.Join(tmp, "scripts", "theme.lua")
+	if filepath.Clean(paths.ThemePath) != filepath.Clean(want) {
+		t.Fatalf("default ThemePath = %q, want %q", paths.ThemePath, want)
+	}
+
+	cfgPath := filepath.Join(tmp, "engine.json")
+	if err := os.WriteFile(cfgPath, []byte(`{"theme_path":"themes/ember.lua"}`), 0o644); err != nil {
+		t.Fatalf("write engine.json: %v", err)
+	}
+	_, overridden, err := LoadWorkspaceConfig(tmp, true, cfgPath)
+	if err != nil {
+		t.Fatalf("LoadWorkspaceConfig with theme_path: %v", err)
+	}
+	wantOverridden := filepath.Join(tmp, "themes", "ember.lua")
+	if filepath.Clean(overridden.ThemePath) != filepath.Clean(wantOverridden) {
+		t.Fatalf("overridden ThemePath = %q, want %q", overridden.ThemePath, wantOverridden)
+	}
+}

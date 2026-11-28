@@ -397,3 +397,22 @@ func TestImGuiOverlayLiveGLFWOpenGL3(t *testing.T) {
 		t.Errorf("expected viewport [0 0 320 240], got %v", vp)
 	}
 }
+
+func TestTicket28AfterInitHookHeadless(t *testing.T) {
+	overlay := NewImGuiOverlay()
+	defer overlay.Shutdown()
+
+	calls := 0
+	overlay.AfterInit = func() { calls++ }
+
+	overlay.InitHeadless(64, 64)
+	if calls != 1 {
+		t.Fatalf("AfterInit calls after InitHeadless = %d, want 1", calls)
+	}
+
+	// InitHeadless is idempotent; a second call must not re-run initialization hooks.
+	overlay.InitHeadless(64, 64)
+	if calls != 1 {
+		t.Fatalf("AfterInit calls after repeated InitHeadless = %d, want 1", calls)
+	}
+}

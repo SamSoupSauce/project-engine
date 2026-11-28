@@ -1033,6 +1033,11 @@ func (b *LuaBridge) LoadScriptsDir(dir string) ([]string, error) {
 			return nil
 		}
 		if strings.HasSuffix(strings.ToLower(d.Name()), ".lua") {
+			// theme.lua is LuaJIT-only (require("ffi")); it is applied by
+			// engine.ApplyTheme through LuaJITBridge, never by gopher-lua.
+			if strings.EqualFold(d.Name(), "theme.lua") {
+				return nil
+			}
 			files = append(files, path)
 		}
 		return nil
