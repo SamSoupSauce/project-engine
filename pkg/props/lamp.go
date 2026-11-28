@@ -13,6 +13,7 @@ package props
 import (
 	"encoding/json"
 	"fmt"
+	"math/rand"
 	"os"
 	"sort"
 	"strings"
@@ -134,6 +135,39 @@ func (c *LampCatalog) Validate() error {
 		}
 	}
 	return nil
+}
+
+// RandomParts chooses one body and a compatible shade and bulb from the
+// catalog using rng. A body with no compatible shade/bulb returns an empty ID
+// for that slot, which lets the assembler leave the socket empty.
+func (c *LampCatalog) RandomParts(rng *rand.Rand) (bodyID, shadeID, bulbID string) {
+	if c == nil || len(c.Bodies) == 0 {
+		return "", "", ""
+	}
+	if rng == nil {
+		rng = rand.New(rand.NewSource(1))
+	}
+	body := &c.Bodies[rng.Intn(len(c.Bodies))]
+	bodyID = body.ID
+	var shades []*LampPart
+	for i := range c.Shades {
+		if body.AcceptsShade(&c.Shades[i]) {
+			shades = append(shades, &c.Shades[i])
+		}
+	}
+	if len(shades) > 0 {
+		shadeID = shades[rng.Intn(len(shades))].ID
+	}
+	var bulbs []*LampPart
+	for i := range c.Bulbs {
+		if body.AcceptsBulb(&c.Bulbs[i]) {
+			bulbs = append(bulbs, &c.Bulbs[i])
+		}
+	}
+	if len(bulbs) > 0 {
+		bulbID = bulbs[rng.Intn(len(bulbs))].ID
+	}
+	return bodyID, shadeID, bulbID
 }
 
 // Body returns a body by ID.

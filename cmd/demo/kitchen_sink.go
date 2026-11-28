@@ -119,9 +119,10 @@ type KitchenSinkDemoScene struct {
 	simulatePhys  bool
 	lampFractured bool
 
-	lampCatalog *props.LampCatalog
-	procLamps   []*engine.GameObject
-	procLampSeq int
+	lampCatalog  *props.LampCatalog
+	procLamps    []*engine.GameObject
+	procLampSeq  int
+	lastLampBody string
 
 	orbitYawDeg   float32
 	orbitPitchDeg float32
@@ -242,12 +243,12 @@ func (s *KitchenSinkDemoScene) spawnModularLamps() {
 	}
 }
 
-func (s *KitchenSinkDemoScene) SpawnSevenRandomLamps() {
+func (s *KitchenSinkDemoScene) SpawnRandomLamp() {
 	if s == nil || s.BaseScene == nil {
 		return
 	}
 
-	// Delete the previous procedural batch only when one exists.
+	// Delete the previous procedural lamp only when one exists.
 	if len(s.procLamps) > 0 {
 		for _, obj := range s.procLamps {
 			if obj == nil {
@@ -266,7 +267,7 @@ func (s *KitchenSinkDemoScene) SpawnSevenRandomLamps() {
 	if cat == nil {
 		loaded, err := props.LoadLampCatalog(s.paths.ResolvePath("assets/lamps/catalog.json"))
 		if err != nil {
-			s.warnings = append(s.warnings, fmt.Sprintf("random lamps disabled: %v", err))
+			s.warnings = append(s.warnings, fmt.Sprintf("random lamp disabled: %v", err))
 			return
 		}
 		cat = loaded
@@ -277,58 +278,34 @@ func (s *KitchenSinkDemoScene) SpawnSevenRandomLamps() {
 	}
 
 	rng := rand.New(rand.NewSource(time.Now().UnixNano() + int64(s.procLampSeq)))
-	for i := 0; i < 7; i++ {
-		body := &cat.Bodies[rng.Intn(len(cat.Bodies))]
-		shadeID := ""
-		if shades := compatibleLampShades(cat, body); len(shades) > 0 {
-			shadeID = shades[rng.Intn(len(shades))].ID
-		}
-		bulbID := ""
-		if bulbs := compatibleLampBulbs(cat, body); len(bulbs) > 0 {
-			bulbID = bulbs[rng.Intn(len(bulbs))].ID
-		}
-		id := fmt.Sprintf("proc_lamp_%d_%d", s.procLampSeq, i)
-		position := engine.NewVector3(
-			-4.2+float32(i)*1.4+float32(rng.Float64()*0.35-0.175),
-			3.0+float32(rng.Float64()*0.45),
-			0.0+float32(rng.Float64()*1.4),
-		)
-		asm, err := cat.Build(body.ID, shadeID, bulbID, props.LampBuildOptions{
-			ID:           id,
-			Position:     position,
-			Scene:        s.BaseScene,
-			World:        s.physicsWorld,
-			AssetRoot:    s.paths.RootDir,
-			ForceDynamic: true,
-		})
-		if err != nil {
-			s.warnings = append(s.warnings, fmt.Sprintf("random lamp %s: %v", id, err))
-			continue
-		}
-		s.procLamps = append(s.procLamps, asm.Root)
-		s.propObjects[asm.Root.ID] = asm.Root
+	bodyID, shadeID, bulbID := cat.RandomParts(rng)
+	// Consecutive clicks should visibly change the body even if the RNG happens
+	// to land on the same variant again.
+	for tries := 0; tries < 4 && bodyID == s.lastLampBody && len(cat.Bodies) > 1; tries++ {
+		bodyID, shadeID, bulbID = cat.RandomParts(rng)
 	}
+	s.lastLampBody = bodyID
+	id := fmt.Sprintf("proc_lamp_%d", s.procLampSeq)
+	position := engine.NewVector3(
+		float32(rng.Float64()*5.0-2.5),
+		3.0+float32(rng.Float64()*0.45),
+		float32(rng.Float64()*1.4),
+	)
+	asm, err := cat.Build(bodyID, shadeID, bulbID, props.LampBuildOptions{
+		ID:           id,
+		Position:     position,
+		Scene:        s.BaseScene,
+		World:        s.physicsWorld,
+		AssetRoot:    s.paths.RootDir,
+		ForceDynamic: true,
+	})
+	if err != nil {
+		s.warnings = append(s.warnings, fmt.Sprintf("random lamp %s: %v", id, err))
+		return
+	}
+	s.procLamps = append(s.procLamps, asm.Root)
+	s.propObjects[asm.Root.ID] = asm.Root
 	s.procLampSeq++
-}
-
-func compatibleLampShades(cat *props.LampCatalog, body *props.LampBody) []*props.LampPart {
-	var out []*props.LampPart
-	for i := range cat.Shades {
-		if body.AcceptsShade(&cat.Shades[i]) {
-			out = append(out, &cat.Shades[i])
-		}
-	}
-	return out
-}
-
-func compatibleLampBulbs(cat *props.LampCatalog, body *props.LampBody) []*props.LampPart {
-	var out []*props.LampPart
-	for i := range cat.Bulbs {
-		if body.AcceptsBulb(&cat.Bulbs[i]) {
-			out = append(out, &cat.Bulbs[i])
-		}
-	}
-	return out
 }
 
 func (s *KitchenSinkDemoScene) spawnShowcaseProps() {

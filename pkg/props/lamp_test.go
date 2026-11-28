@@ -1,6 +1,7 @@
 package props
 
 import (
+	"math/rand"
 	"path/filepath"
 	"testing"
 
@@ -144,6 +145,35 @@ func TestBuildLampAllowsEmptyShadeAndBulbSockets(t *testing.T) {
 	}
 	if len(asm.Root.Children) != 0 || asm.Light != nil {
 		t.Fatalf("bare body should have no children/light: %+v", asm)
+	}
+}
+
+func TestLampRandomPartsVariesBodyAndRespectsCompatibility(t *testing.T) {
+	cat := loadLampTestCatalog(t)
+	rng := rand.New(rand.NewSource(7))
+	seenBodies := map[string]bool{}
+	for i := 0; i < 64; i++ {
+		bodyID, shadeID, bulbID := cat.RandomParts(rng)
+		seenBodies[bodyID] = true
+		body, ok := cat.Body(bodyID)
+		if !ok {
+			t.Fatalf("random body %q missing", bodyID)
+		}
+		if shadeID != "" {
+			shade, ok := cat.Shade(shadeID)
+			if !ok || !body.AcceptsShade(shade) {
+				t.Fatalf("random shade %q incompatible with %q", shadeID, bodyID)
+			}
+		}
+		if bulbID != "" {
+			bulb, ok := cat.Bulb(bulbID)
+			if !ok || !body.AcceptsBulb(bulb) {
+				t.Fatalf("random bulb %q incompatible with %q", bulbID, bodyID)
+			}
+		}
+	}
+	if len(seenBodies) < 2 {
+		t.Fatalf("RandomParts returned only bodies %v", seenBodies)
 	}
 }
 

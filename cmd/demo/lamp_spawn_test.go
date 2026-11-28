@@ -7,7 +7,7 @@ import (
 	"github.com/SamSoupSauce/project-engine/engine"
 )
 
-func TestSpawnSevenRandomLampsReplacesPreviousBatch(t *testing.T) {
+func TestSpawnRandomLampReplacesPrevious(t *testing.T) {
 	repoRoot := filepath.Clean(filepath.Join("..", ".."))
 	_, paths, err := engine.LoadWorkspaceConfig(repoRoot, true, "")
 	if err != nil {
@@ -17,29 +17,21 @@ func TestSpawnSevenRandomLampsReplacesPreviousBatch(t *testing.T) {
 	defer scene.Unload()
 	scene.Init()
 
-	scene.SpawnSevenRandomLamps()
-	if got := len(scene.procLamps); got != 7 {
-		t.Fatalf("first spawn created %d lamps, want 7", got)
+	scene.SpawnRandomLamp()
+	if got := len(scene.procLamps); got != 1 {
+		t.Fatalf("first spawn created %d lamps, want 1", got)
 	}
-	firstIDs := make([]string, 0, len(scene.procLamps))
-	for _, obj := range scene.procLamps {
-		if obj == nil {
-			t.Fatal("nil procedural lamp")
-		}
-		firstIDs = append(firstIDs, obj.ID)
-	}
+	firstID := scene.procLamps[0].ID
 
-	scene.SpawnSevenRandomLamps()
-	if got := len(scene.procLamps); got != 7 {
-		t.Fatalf("second spawn created %d lamps, want 7", got)
+	scene.SpawnRandomLamp()
+	if got := len(scene.procLamps); got != 1 {
+		t.Fatalf("second spawn created %d lamps, want 1", got)
 	}
-	for _, id := range firstIDs {
-		if scene.FindByID(id) != nil {
-			t.Fatalf("old procedural lamp %q still exists in scene", id)
-		}
-		if _, ok := scene.propObjects[id]; ok {
-			t.Fatalf("old procedural lamp %q still indexed in propObjects", id)
-		}
+	if scene.FindByID(firstID) != nil {
+		t.Fatalf("old procedural lamp %q still exists in scene", firstID)
+	}
+	if _, ok := scene.propObjects[firstID]; ok {
+		t.Fatalf("old procedural lamp %q still indexed in propObjects", firstID)
 	}
 	for _, obj := range scene.procLamps {
 		if scene.FindByID(obj.ID) != obj {
