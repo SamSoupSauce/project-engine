@@ -178,6 +178,10 @@ func NewLuaJITBridge() (*LuaJITBridge, error) {
 		C.lua_close(L)
 		return nil, fmt.Errorf("luabridge: failed registering physics ffi.cdef: %w", err)
 	}
+	if err := b.RegisterThemeFFI(); err != nil {
+		C.lua_close(L)
+		return nil, fmt.Errorf("luabridge: failed registering theme ffi.cdef: %w", err)
+	}
 	return b, nil
 }
 

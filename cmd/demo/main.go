@@ -241,6 +241,16 @@ func runDemo(ctx context.Context, opts demoServerOptions) error {
 	}
 
 	overlay := engine.NewImGuiOverlay()
+	// Themes run through LuaJIT FFI (scripts/theme.lua). The bridge is optional:
+	// if LuaJIT fails to initialize the engine still starts with ImGui defaults.
+	if jitBridge, err := luabridge.NewLuaJITBridge(); err != nil {
+		log.Printf("theme: LuaJIT bridge unavailable, using default ImGui styling: %v", err)
+	} else {
+		defer jitBridge.Close()
+		overlay.AfterInit = func() {
+			engine.ApplyTheme(jitBridge, paths.ThemePath)
+		}
+	}
 	if opts.Headless {
 		overlay.InitHeadless(float32(cfg.Width), float32(cfg.Height))
 		defer overlay.Shutdown()

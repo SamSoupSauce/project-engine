@@ -112,6 +112,19 @@ var builtinSubsystemDocs = map[string]DocsSubsystemItem{
 			"CallHook dispatches fn(self, entity, ...) to every AddScript instance plus registered LuaComponent listeners.",
 		},
 	},
+	"theme": {
+		Topic:       "theme",
+		Description: "LuaJIT FFI ImGui theme API applied at startup from scripts/theme.lua.",
+		Usage:       `ffi.C.Theme_UseBuiltin("dark"|"light"|"classic") | ffi.C.Theme_SetColor(name, r, g, b, a) | ffi.C.Theme_SetStyleFloat(name, v) | ffi.C.Theme_SetStyleVec2(name, x, y)`,
+		Details: []string{
+			`theme.lua runs through LuaJITBridge after the ImGui context is created (windowed and headless) via engine.ApplyTheme.`,
+			`Override the file with engine.json { "theme_path": "themes/ember.lua" }; default is scripts/theme.lua.`,
+			`SetColor names cover the ImGui style palette: WindowBg, ChildBg, PopupBg, Border, FrameBg*, TitleBg*, MenuBarBg, Scrollbar*, Text, TextDisabled, Button*, Header*, Tab*, Separator*, ResizeGrip*, Plot*, CheckMark, SliderGrab*, TextSelectedBg, ModalWindowDimBg.`,
+			`SetStyleFloat names: Alpha, DisabledAlpha, WindowRounding, WindowBorderSize, ChildRounding, ChildBorderSize, PopupRounding, PopupBorderSize, FrameRounding, FrameBorderSize, IndentSpacing, ScrollbarSize, ScrollbarRounding, GrabMinSize, GrabRounding, TabRounding.`,
+			`SetStyleVec2 names: WindowPadding, WindowMinSize, FramePadding, ItemSpacing, ItemInnerSpacing, ButtonTextAlign, SelectableTextAlign. Unknown names are logged and ignored.`,
+			`theme.lua is LuaJIT-only and is skipped by LoadScriptsDir, so it never executes in gopher-lua.`,
+		},
+	},
 	"components": {
 		Topic:       "components",
 		Description: "ECS Component registry covering built-in Go components and custom Lua Component(...) schemas.",

@@ -39,6 +39,11 @@ type ImGuiOverlay struct {
 	DrawUI         func()
 	onHeadlessDraw func(dd *imgui.DrawData)
 
+	// AfterInit runs once at the end of Init / InitHeadless, after the ImGui
+	// context exists and is current. Use it for context-dependent styling such
+	// as applying a Lua theme.
+	AfterInit func()
+
 	// Game input callbacks invoked only when ImGui is not capturing input.
 	OnGameCursorPos   func(x, y float64)
 	OnGameMouseButton func(button glfw.MouseButton, action glfw.Action, mods glfw.ModifierKey)
@@ -108,6 +113,9 @@ func (o *ImGuiOverlay) Init(window *glfw.Window) error {
 	o.lastTime = glfw.GetTime()
 	o.initialized = true
 	o.installGLFWCallbacks(window)
+	if o.AfterInit != nil {
+		o.AfterInit()
+	}
 	return nil
 }
 
@@ -143,6 +151,9 @@ func (o *ImGuiOverlay) InitHeadless(width, height float32) {
 
 	o.headless = true
 	o.initialized = true
+	if o.AfterInit != nil {
+		o.AfterInit()
+	}
 }
 
 // SetConsole attaches a DebugConsoleWindow (or wraps a DebugConsoleBackend) to the overlay.

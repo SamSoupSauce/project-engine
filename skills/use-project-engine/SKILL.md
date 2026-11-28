@@ -204,5 +204,18 @@ crate:CallHook("OnBreak", "hit_point")  -- dispatches fn(self, entity, ...) to e
 ```
 Paths resolve as given, then relative to the workspace `scripts/` directory; `.lua` may be omitted. Lifecycle hooks (`load`, `tick`, `event`, `spawn`, `despawn`, `render`) are forwarded to every script instance.
 
+## 4d. UI Themes (Ticket 0028)
+ImGui is skinned from `scripts/theme.lua` at startup (windowed and headless). The theme runs through the LuaJIT FFI bridge after the ImGui context exists, so it can call the `Theme_*` C exports. Override the file with `engine.json` `{ "theme_path": "themes/ember.lua" }`.
+
+```lua
+-- scripts/theme.lua
+local ffi = require("ffi")
+ffi.C.Theme_UseBuiltin("dark")                          -- dark | light | classic
+ffi.C.Theme_SetColor("WindowBg", 0.06, 0.06, 0.07, 1)  -- named ImGui style color
+ffi.C.Theme_SetStyleFloat("FrameRounding", 4.0)         -- scalar style value
+ffi.C.Theme_SetStyleVec2("ItemSpacing", 8.0, 5.0)       -- Vec2 style value
+```
+Unknown color / style names are logged and ignored. The theme file is LuaJIT-only and is skipped by the gopher-lua script loader; query `docs theme` for the full name list.
+
 ## 5. Reference Examples
 See [examples/](examples/) for ready-to-run shell scripts (`ping.sh`, `query_docs.sh`, `query_prefabs_and_components.sh`, `spawn_prefab.sh`, `console_exec.sh`, `run_script_and_refresh_docs.sh`, `capture_frame.sh`, `ws_stream.sh`).
