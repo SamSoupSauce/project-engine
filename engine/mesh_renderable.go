@@ -20,23 +20,91 @@ var (
 const meshVertShaderSrc = `#version 330 core
 layout (location = 0) in vec3 aPos;
 layout (location = 1) in vec3 aColor;
+layout (location = 2) in vec3 aNormal;
 
 uniform mat4 uMVP;
+uniform mat4 uModel;
 
 out vec3 vColor;
+out vec3 vNormal;
+out vec3 vWorldPos;
 
 void main() {
+    vec4 world = uModel * vec4(aPos, 1.0);
     gl_Position = uMVP * vec4(aPos, 1.0);
     vColor = aColor;
+    vNormal = mat3(uModel) * aNormal;
+    vWorldPos = world.xyz;
 }
 `
 
 const meshFragShaderSrc = `#version 330 core
 in vec3 vColor;
+in vec3 vNormal;
+in vec3 vWorldPos;
 out vec4 FragColor;
 
+const int MAX_POINT_LIGHTS = 16;
+const int MAX_SPOT_LIGHTS = 8;
+
+uniform vec3 uCameraPos;
+uniform vec3 uTint;
+uniform float uRoughness;
+uniform float uSpecular;
+
+uniform int uPointCount;
+uniform vec3 uPointPos[MAX_POINT_LIGHTS];
+uniform vec3 uPointColor[MAX_POINT_LIGHTS];
+uniform float uPointIntensity[MAX_POINT_LIGHTS];
+uniform float uPointRange[MAX_POINT_LIGHTS];
+
+uniform int uSpotCount;
+uniform vec3 uSpotPos[MAX_SPOT_LIGHTS];
+uniform vec3 uSpotDir[MAX_SPOT_LIGHTS];
+uniform vec3 uSpotColor[MAX_SPOT_LIGHTS];
+uniform float uSpotIntensity[MAX_SPOT_LIGHTS];
+uniform float uSpotRange[MAX_SPOT_LIGHTS];
+uniform vec2 uSpotCone[MAX_SPOT_LIGHTS]; // x = cos(outer), y = cos(inner)
+
+vec3 shade(vec3 N, vec3 V, vec3 L, vec3 lightColor, float intensity, float range, float d) {
+    float attenuation = 1.0 / (1.0 + (d * d) / (range * range));
+    float diffuse = max(dot(N, L), 0.0);
+    vec3 H = normalize(L + V);
+    float shininess = mix(64.0, 8.0, clamp(uRoughness, 0.0, 1.0));
+    float spec = pow(max(dot(N, H), 0.0), shininess) * uSpecular;
+    return lightColor * intensity * attenuation * (diffuse + spec);
+}
+
 void main() {
-    FragColor = vec4(vColor, 1.0);
+    vec3 base = vColor * uTint;
+    vec3 N = normalize(vNormal);
+    if (length(vNormal) < 0.0001) {
+        N = vec3(0.0, 1.0, 0.0);
+    }
+    vec3 V = normalize(uCameraPos - vWorldPos);
+    vec3 lit = base * 0.18; // ambient
+
+    for (int i = 0; i < MAX_POINT_LIGHTS; i++) {
+        if (i >= uPointCount) { break; }
+        vec3 toLight = uPointPos[i] - vWorldPos;
+        float d = length(toLight);
+        if (d > uPointRange[i] || d < 0.0001) { continue; }
+        lit += base * shade(N, V, toLight / d, uPointColor[i], uPointIntensity[i], uPointRange[i], d);
+    }
+
+    for (int i = 0; i < MAX_SPOT_LIGHTS; i++) {
+        if (i >= uSpotCount) { break; }
+        vec3 toLight = uSpotPos[i] - vWorldPos;
+        float d = length(toLight);
+        if (d > uSpotRange[i] || d < 0.0001) { continue; }
+        vec3 L = toLight / d;
+        float cosAngle = dot(-L, normalize(uSpotDir[i]));
+        float cone = smoothstep(uSpotCone[i].x, uSpotCone[i].y, cosAngle);
+        if (cone <= 0.0) { continue; }
+        lit += base * shade(N, V, L, uSpotColor[i], uSpotIntensity[i] * cone, uSpotRange[i], d);
+    }
+
+    FragColor = vec4(lit, 1.0);
 }
 `
 
@@ -51,9 +119,14 @@ type MeshGLAPI interface {
 	DeleteBuffer(vbo uint32)
 	BindBuffer(target, buffer uint32)
 	BufferDataFloat32(target uint32, data []float32)
-	SetupPosColorAttributes()
+	SetupPosColorNormalAttributes()
 	UseProgram(program uint32)
+	UniformLocation(program uint32, name string) int32
 	UniformMatrix4fv(location int32, count int32, transpose bool, value *float32)
+	Uniform3fv(location int32, count int32, value *float32)
+	Uniform2fv(location int32, count int32, value *float32)
+	Uniform1fv(location int32, count int32, value *float32)
+	Uniform1i(location int32, value int32)
 	PolygonModeWireframe(wireframe bool)
 	DrawArraysTriangles(first, count int32)
 }
@@ -106,7 +179,7 @@ func (RealMeshGLAPI) GenBuffer() uint32 {
 	gl.GenBuffers(1, &vbo)
 	return vbo
 }
-func (RealMeshGLAPI) DeleteBuffer(vbo uint32)        { gl.DeleteBuffers(1, &vbo) }
+func (RealMeshGLAPI) DeleteBuffer(vbo uint32)       { gl.DeleteBuffers(1, &vbo) }
 func (RealMeshGLAPI) BindBuffer(target, buf uint32) { gl.BindBuffer(target, buf) }
 func (RealMeshGLAPI) BufferDataFloat32(target uint32, data []float32) {
 	if len(data) == 0 {
@@ -114,16 +187,33 @@ func (RealMeshGLAPI) BufferDataFloat32(target uint32, data []float32) {
 	}
 	gl.BufferData(target, len(data)*4, unsafe.Pointer(&data[0]), gl.STATIC_DRAW)
 }
-func (RealMeshGLAPI) SetupPosColorAttributes() {
-	stride := int32(6 * 4)
+func (RealMeshGLAPI) SetupPosColorNormalAttributes() {
+	stride := int32(9 * 4)
 	gl.EnableVertexAttribArray(0)
 	gl.VertexAttribPointerWithOffset(0, 3, gl.FLOAT, false, stride, 0)
 	gl.EnableVertexAttribArray(1)
 	gl.VertexAttribPointerWithOffset(1, 3, gl.FLOAT, false, stride, 3*4)
+	gl.EnableVertexAttribArray(2)
+	gl.VertexAttribPointerWithOffset(2, 3, gl.FLOAT, false, stride, 6*4)
 }
 func (RealMeshGLAPI) UseProgram(p uint32) { gl.UseProgram(p) }
+func (RealMeshGLAPI) UniformLocation(program uint32, name string) int32 {
+	return gl.GetUniformLocation(program, gl.Str(name+"\x00"))
+}
 func (RealMeshGLAPI) UniformMatrix4fv(loc, count int32, transpose bool, value *float32) {
 	gl.UniformMatrix4fv(loc, count, transpose, value)
+}
+func (RealMeshGLAPI) Uniform3fv(loc, count int32, value *float32) {
+	gl.Uniform3fv(loc, count, value)
+}
+func (RealMeshGLAPI) Uniform2fv(loc, count int32, value *float32) {
+	gl.Uniform2fv(loc, count, value)
+}
+func (RealMeshGLAPI) Uniform1fv(loc, count int32, value *float32) {
+	gl.Uniform1fv(loc, count, value)
+}
+func (RealMeshGLAPI) Uniform1i(loc, value int32) {
+	gl.Uniform1i(loc, value)
 }
 func (RealMeshGLAPI) PolygonModeWireframe(wireframe bool) {
 	if wireframe {
@@ -216,9 +306,15 @@ func (m *MeshRenderable) ValidateConstraint() error {
 	return nil
 }
 
-// Draw validates constraints, lazily uploads GL buffers from MeshComponent.Asset, computes MVP from
-// TransformComponent.WorldTransform(), and issues OpenGL draw commands.
+// Draw issues a lit draw with no dynamic lights (ambient only). Kept for
+// callers/tests that only need the geometry pass.
 func (m *MeshRenderable) Draw(viewProj [16]float32) error {
+	return m.DrawWithLights(viewProj, nil, Vector3{}, [3]float32{1, 1, 1}, 0.5, 0.5)
+}
+
+// DrawWithLights validates constraints, uploads geometry, binds material/light
+// uniforms, and issues the OpenGL draw.
+func (m *MeshRenderable) DrawWithLights(viewProj [16]float32, lights []LightData, cameraPos Vector3, tint [3]float32, roughness, specular float32) error {
 	if m == nil || !m.Visible {
 		return nil
 	}
@@ -248,6 +344,8 @@ func (m *MeshRenderable) Draw(viewProj [16]float32) error {
 
 	m.GL.UseProgram(m.program)
 	m.GL.UniformMatrix4fv(m.mvpLoc, 1, false, &mvp[0])
+	m.GL.UniformMatrix4fv(m.GL.UniformLocation(m.program, "uModel"), 1, false, &model[0])
+	m.uploadMaterialAndLights(lights, cameraPos, tint, roughness, specular)
 	if m.Wireframe {
 		m.GL.PolygonModeWireframe(true)
 	}
@@ -261,10 +359,72 @@ func (m *MeshRenderable) Draw(viewProj [16]float32) error {
 	return nil
 }
 
+func (m *MeshRenderable) uploadMaterialAndLights(lights []LightData, cameraPos Vector3, tint [3]float32, roughness, specular float32) {
+	loc := func(name string) int32 { return m.GL.UniformLocation(m.program, name) }
+	m.GL.Uniform3fv(loc("uCameraPos"), 1, &[]float32{cameraPos.X, cameraPos.Y, cameraPos.Z}[0])
+	m.GL.Uniform3fv(loc("uTint"), 1, &[]float32{tint[0], tint[1], tint[2]}[0])
+	m.GL.Uniform1fv(loc("uRoughness"), 1, &[]float32{roughness}[0])
+	m.GL.Uniform1fv(loc("uSpecular"), 1, &[]float32{specular}[0])
+
+	pointPos := make([]float32, 0, 16*3)
+	pointColor := make([]float32, 0, 16*3)
+	pointIntensity := make([]float32, 0, 16)
+	pointRange := make([]float32, 0, 16)
+	spotPos := make([]float32, 0, 8*3)
+	spotDir := make([]float32, 0, 8*3)
+	spotColor := make([]float32, 0, 8*3)
+	spotIntensity := make([]float32, 0, 8)
+	spotRange := make([]float32, 0, 8)
+	spotCone := make([]float32, 0, 8*2)
+
+	for _, l := range lights {
+		if !l.Enabled || l.Intensity <= 0 || l.Range <= 0 {
+			continue
+		}
+		switch l.Kind {
+		case LightKindPoint:
+			if len(pointIntensity) >= 16 {
+				continue
+			}
+			pointPos = append(pointPos, l.Position.X, l.Position.Y, l.Position.Z)
+			pointColor = append(pointColor, l.Color.X, l.Color.Y, l.Color.Z)
+			pointIntensity = append(pointIntensity, l.Intensity)
+			pointRange = append(pointRange, l.Range)
+		case LightKindSpot:
+			if len(spotIntensity) >= 8 {
+				continue
+			}
+			spotPos = append(spotPos, l.Position.X, l.Position.Y, l.Position.Z)
+			spotDir = append(spotDir, l.Direction.X, l.Direction.Y, l.Direction.Z)
+			spotColor = append(spotColor, l.Color.X, l.Color.Y, l.Color.Z)
+			spotIntensity = append(spotIntensity, l.Intensity)
+			spotRange = append(spotRange, l.Range)
+			spotCone = append(spotCone, float32(math.Cos(float64(l.OuterConeDeg)*math.Pi/180)), float32(math.Cos(float64(l.InnerConeDeg)*math.Pi/180)))
+		}
+	}
+
+	m.GL.Uniform1i(loc("uPointCount"), int32(len(pointIntensity)))
+	if len(pointIntensity) > 0 {
+		m.GL.Uniform3fv(loc("uPointPos[0]"), int32(len(pointIntensity)), &pointPos[0])
+		m.GL.Uniform3fv(loc("uPointColor[0]"), int32(len(pointIntensity)), &pointColor[0])
+		m.GL.Uniform1fv(loc("uPointIntensity[0]"), int32(len(pointIntensity)), &pointIntensity[0])
+		m.GL.Uniform1fv(loc("uPointRange[0]"), int32(len(pointIntensity)), &pointRange[0])
+	}
+	m.GL.Uniform1i(loc("uSpotCount"), int32(len(spotIntensity)))
+	if len(spotIntensity) > 0 {
+		m.GL.Uniform3fv(loc("uSpotPos[0]"), int32(len(spotIntensity)), &spotPos[0])
+		m.GL.Uniform3fv(loc("uSpotDir[0]"), int32(len(spotIntensity)), &spotDir[0])
+		m.GL.Uniform3fv(loc("uSpotColor[0]"), int32(len(spotIntensity)), &spotColor[0])
+		m.GL.Uniform1fv(loc("uSpotIntensity[0]"), int32(len(spotIntensity)), &spotIntensity[0])
+		m.GL.Uniform1fv(loc("uSpotRange[0]"), int32(len(spotIntensity)), &spotRange[0])
+		m.GL.Uniform2fv(loc("uSpotCone[0]"), int32(len(spotIntensity)), &spotCone[0])
+	}
+}
+
 func (m *MeshRenderable) uploadFromAsset(asset *GLTFAsset) error {
 	m.DisposeGL()
 
-	verts := BuildInterleavedPosColorVertices(asset)
+	verts := BuildInterleavedPosColorNormalVertices(asset)
 	if len(verts) == 0 {
 		return fmt.Errorf("renderable: glTF asset has zero drawable vertices")
 	}
@@ -279,7 +439,7 @@ func (m *MeshRenderable) uploadFromAsset(asset *GLTFAsset) error {
 	m.GL.BindVertexArray(vao)
 	m.GL.BindBuffer(gl.ARRAY_BUFFER, vbo)
 	m.GL.BufferDataFloat32(gl.ARRAY_BUFFER, verts)
-	m.GL.SetupPosColorAttributes()
+	m.GL.SetupPosColorNormalAttributes()
 	m.GL.BindVertexArray(0)
 
 	m.program = prog
@@ -287,7 +447,7 @@ func (m *MeshRenderable) uploadFromAsset(asset *GLTFAsset) error {
 	m.vao = vao
 	m.vbo = vbo
 	m.uploadedAsset = asset
-	m.vertexCount = int32(len(verts) / 6)
+	m.vertexCount = int32(len(verts) / 9)
 	return nil
 }
 
@@ -314,6 +474,50 @@ func BuildInterleavedPosColorVertices(asset *GLTFAsset) []float32 {
 					col = [3]float32{p.Colors[idx][0], p.Colors[idx][1], p.Colors[idx][2]}
 				}
 				out = append(out, pos.X, pos.Y, pos.Z, col[0], col[1], col[2])
+			}
+			if len(p.Indices) > 0 {
+				for _, idx := range p.Indices {
+					appendVert(int(idx))
+				}
+			} else {
+				for idx := range p.Positions {
+					appendVert(idx)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// BuildInterleavedPosColorNormalVertices flattens glTF primitives into
+// non-indexed [x,y,z, r,g,b, nx,ny,nz] triangles for the lit forward shader.
+func BuildInterleavedPosColorNormalVertices(asset *GLTFAsset) []float32 {
+	if asset == nil {
+		return nil
+	}
+	var out []float32
+	for _, mesh := range asset.Meshes {
+		for _, p := range mesh.Primitives {
+			baseCol := [3]float32{0.85, 0.85, 0.85}
+			if p.MaterialIndex >= 0 && p.MaterialIndex < len(asset.Materials) {
+				f := asset.Materials[p.MaterialIndex].BaseColorFactor
+				baseCol = [3]float32{f[0], f[1], f[2]}
+			}
+			appendVert := func(idx int) {
+				if idx < 0 || idx >= len(p.Positions) {
+					return
+				}
+				pos := p.Positions[idx]
+				col := baseCol
+				if idx < len(p.Colors) {
+					col = [3]float32{p.Colors[idx][0], p.Colors[idx][1], p.Colors[idx][2]}
+				}
+				normal := [3]float32{0, 1, 0}
+				if idx < len(p.Normals) {
+					n := p.Normals[idx]
+					normal = [3]float32{n.X, n.Y, n.Z}
+				}
+				out = append(out, pos.X, pos.Y, pos.Z, col[0], col[1], col[2], normal[0], normal[1], normal[2])
 			}
 			if len(p.Indices) > 0 {
 				for _, idx := range p.Indices {
@@ -401,13 +605,23 @@ func (s *BaseScene) DrawMeshRenderables(viewProj [16]float32) int {
 	if s == nil || s.Root == nil {
 		return 0
 	}
+	lights := s.CollectLights()
+	cameraPos := s.Camera.Position
 	drawn := 0
 	for _, obj := range s.collectAllObjects(false) {
 		if obj == nil || !obj.Active {
 			continue
 		}
 		if mr := obj.GetMeshRenderable(); mr != nil && mr.Visible {
-			if err := mr.Draw(viewProj); err == nil {
+			tint := [3]float32{1, 1, 1}
+			roughness, specular := float32(0.5), float32(0.5)
+			for _, c := range obj.Components {
+				if mp, ok := c.(MaterialProvider); ok {
+					tint, roughness, specular = mp.RenderTint()
+					break
+				}
+			}
+			if err := mr.DrawWithLights(viewProj, lights, cameraPos, tint, roughness, specular); err == nil {
 				drawn++
 			}
 		}

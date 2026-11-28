@@ -2,11 +2,13 @@ package components
 
 import (
 	"fmt"
+	"math"
 	"reflect"
 
 	"github.com/SamSoupSauce/project-engine/engine"
 	"github.com/SamSoupSauce/project-engine/engine/hazards"
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
+	"github.com/SamSoupSauce/project-engine/pkg/materials"
 )
 
 // TransformComponent aliases engine.TransformComponent so all engine packages share one canonical component.
@@ -155,7 +157,7 @@ func NewRigidBodyComponent(world *spatial.PhysicsWorld) *RigidBodyComponent {
 		World:       world,
 		Material:    "default",
 		ShapeName:   "box",
-		Mass:        1.0,
+		Mass:        0,
 		Friction:    0.5,
 		Restitution: 0.1,
 		BodyType:    engine.BodyDynamic,
@@ -180,6 +182,63 @@ func (r *RigidBodyComponent) Init(owner *engine.GameObject) {
 	r.EnsureBody()
 }
 
+// deriveMass computes Volume * Material.Density for primitive collider shapes,
+// applying the owner's world scale to the bounding dimensions. Returns 0 when no
+// material density is available so the caller can apply its fallback.
+func (r *RigidBodyComponent) deriveMass(shape spatial.ShapeDesc) float32 {
+	if r == nil || r.Owner == nil {
+		return 0
+	}
+	density := float32(0)
+	if mc := findMaterialComponent(r.Owner); mc != nil {
+		density = mc.GetDensity()
+	}
+	if density <= 0 && r.Material != "" {
+		if mat, ok := materials.Default().Get(materials.LegacyAlias(r.Material)); ok {
+			density = mat.Physics.Density
+		}
+	}
+	if density <= 0 {
+		return 0
+	}
+	scale := r.Owner.GetWorldTransform().Scale
+	sx, sy, sz := scale.X, scale.Y, scale.Z
+	if sx <= 0 {
+		sx = 1
+	}
+	if sy <= 0 {
+		sy = 1
+	}
+	if sz <= 0 {
+		sz = 1
+	}
+
+	var volume float64
+	switch shape.Kind {
+	case spatial.ShapeSphere:
+		radius := float64(shape.Radius) * float64(max32(sx, max32(sy, sz)))
+		volume = (4.0 / 3.0) * math.Pi * radius * radius * radius
+	case spatial.ShapeCapsule:
+		radius := float64(shape.Radius) * float64(max32(sx, max32(sy, sz)))
+		height := float64(shape.HalfHeight*2) * float64(sy)
+		volume = math.Pi*radius*radius*height + (4.0/3.0)*math.Pi*radius*radius*radius
+	default:
+		volume = float64(8) * float64(shape.HalfExtents.X*sx) * float64(shape.HalfExtents.Y*sy) * float64(shape.HalfExtents.Z*sz)
+	}
+	if volume <= 0 {
+		return 0
+	}
+	return float32(volume * float64(density))
+}
+
+func max32(a, b float32) float32 {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+// Update implements Component.
 func (r *RigidBodyComponent) Update(_ float32) {}
 
 func (r *RigidBodyComponent) Destroy() {
@@ -200,8 +259,19 @@ func (r *RigidBodyComponent) EnsureBody() {
 		r.Body = nil
 	}
 	shape := r.buildShapeDesc()
+	if mc := findMaterialComponent(r.Owner); mc != nil && mc.Material != nil {
+		r.Friction = mc.Material.Physics.Friction
+		r.Restitution = mc.Material.Physics.Restitution
+	}
+	mass := r.Mass
+	if mass <= 0 {
+		mass = r.deriveMass(shape)
+	}
+	if mass <= 0 {
+		mass = 1.0
+	}
 	rb := spatial.NewRigidBody(r.Owner.ID+"_rb", r.World, r.BodyType, shape)
-	rb.Mass = r.Mass
+	rb.Mass = mass
 	rb.Friction = r.Friction
 	rb.Restitution = r.Restitution
 	rb.ObjectLayer = spatial.LayerProp

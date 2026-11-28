@@ -18,21 +18,26 @@ func (m *mockMeshGLAPI) CreateShaderProgram() (uint32, int32, error) {
 	m.progCalls++
 	return 11, 2, nil
 }
-func (m *mockMeshGLAPI) DeleteProgram(uint32)       { m.disposed = true }
-func (m *mockMeshGLAPI) GenVertexArray() uint32     { m.vaoCreated = 21; return 21 }
-func (m *mockMeshGLAPI) DeleteVertexArray(uint32)   {}
-func (m *mockMeshGLAPI) BindVertexArray(uint32)     {}
-func (m *mockMeshGLAPI) GenBuffer() uint32          { m.vboCreated = 31; return 31 }
-func (m *mockMeshGLAPI) DeleteBuffer(uint32)        {}
-func (m *mockMeshGLAPI) BindBuffer(uint32, uint32)  {}
+func (m *mockMeshGLAPI) DeleteProgram(uint32)      { m.disposed = true }
+func (m *mockMeshGLAPI) GenVertexArray() uint32    { m.vaoCreated = 21; return 21 }
+func (m *mockMeshGLAPI) DeleteVertexArray(uint32)  {}
+func (m *mockMeshGLAPI) BindVertexArray(uint32)    {}
+func (m *mockMeshGLAPI) GenBuffer() uint32         { m.vboCreated = 31; return 31 }
+func (m *mockMeshGLAPI) DeleteBuffer(uint32)       {}
+func (m *mockMeshGLAPI) BindBuffer(uint32, uint32) {}
 func (m *mockMeshGLAPI) BufferDataFloat32(_ uint32, d []float32) {
 	m.uploaded = append([]float32(nil), d...)
 }
-func (m *mockMeshGLAPI) SetupPosColorAttributes()                         {}
-func (m *mockMeshGLAPI) UseProgram(uint32)                                {}
-func (m *mockMeshGLAPI) UniformMatrix4fv(int32, int32, bool, *float32)    {}
-func (m *mockMeshGLAPI) PolygonModeWireframe(bool)                        {}
-func (m *mockMeshGLAPI) DrawArraysTriangles(_ int32, count int32)         { m.drawnVerts = count }
+func (m *mockMeshGLAPI) SetupPosColorNormalAttributes()                {}
+func (m *mockMeshGLAPI) UseProgram(uint32)                             {}
+func (m *mockMeshGLAPI) UniformLocation(uint32, string) int32          { return 0 }
+func (m *mockMeshGLAPI) UniformMatrix4fv(int32, int32, bool, *float32) {}
+func (m *mockMeshGLAPI) Uniform3fv(int32, int32, *float32)             {}
+func (m *mockMeshGLAPI) Uniform2fv(int32, int32, *float32)             {}
+func (m *mockMeshGLAPI) Uniform1fv(int32, int32, *float32)             {}
+func (m *mockMeshGLAPI) Uniform1i(int32, int32)                        {}
+func (m *mockMeshGLAPI) PolygonModeWireframe(bool)                     {}
+func (m *mockMeshGLAPI) DrawArraysTriangles(_ int32, count int32)      { m.drawnVerts = count }
 
 func TestMeshComponentAndMeshRenderableConstraints(t *testing.T) {
 	obj := NewGameObject("toaster", "Toaster")
@@ -81,8 +86,8 @@ func TestMeshComponentAndMeshRenderableConstraints(t *testing.T) {
 	if drawn != 1 {
 		t.Fatalf("expected BaseScene.DrawMeshRenderables to draw 1 object, got %d", drawn)
 	}
-	if mockGL.drawnVerts != 36 || len(mockGL.uploaded) != 36*6 {
-		t.Fatalf("expected 36 triangle vertices (216 floats) uploaded/drawn, got verts=%d floats=%d",
+	if mockGL.drawnVerts != 36 || len(mockGL.uploaded) != 36*9 {
+		t.Fatalf("expected 36 triangle vertices (324 floats) uploaded/drawn, got verts=%d floats=%d",
 			mockGL.drawnVerts, len(mockGL.uploaded))
 	}
 

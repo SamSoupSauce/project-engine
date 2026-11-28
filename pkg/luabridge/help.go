@@ -6,9 +6,9 @@ import (
 	"sort"
 	"strings"
 
-	lua "github.com/yuin/gopher-lua"
 	"github.com/SamSoupSauce/project-engine/engine"
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
+	lua "github.com/yuin/gopher-lua"
 )
 
 type componentDoc struct {
@@ -196,6 +196,27 @@ var componentDocs = map[string]componentDoc{
 			"GetScriptPath() -> string",
 			"GetScriptName() -> string",
 		},
+	},
+	"PointLight": {
+		Name:        "PointLight",
+		GoType:      "*components.PointLightComponent",
+		Description: "Omnidirectional dynamic light with distance attenuation and a hard range cutoff.",
+		Fields:      []string{"color, intensity, range, enabled, cast_shadows"},
+		Methods:     []string{"SetColor(r,g,b)", "GetColor() -> r,g,b", "SetIntensity(v)", "GetIntensity() -> float", "SetRange(v)", "GetRange() -> float", "SetEnabled(bool)", "IsEnabled() -> bool"},
+	},
+	"SpotLight": {
+		Name:        "SpotLight",
+		GoType:      "*components.SpotLightComponent",
+		Description: "Cone light aimed down local -Z, with degree cone angles and distance attenuation.",
+		Fields:      []string{"color, intensity, range, enabled, cast_shadows, inner_cone_angle, outer_cone_angle, direction"},
+		Methods:     []string{"SetColor(r,g,b)", "SetIntensity(v)", "SetRange(v)", "SetConeAngles(innerDeg,outerDeg)", "SetDirection(x,y,z)", "SetEnabled(bool)"},
+	},
+	"Material": {
+		Name:        "Material",
+		GoType:      "*components.MaterialComponent",
+		Description: "Read-only view of a catalog material; drives tint, density, friction, and gameplay tags.",
+		Fields:      []string{"material_id, density, friction, fuel_value, roughness, metallic, display_name"},
+		Methods:     []string{"GetID() -> string", "GetDensity() -> float", "GetFriction() -> float", "GetFuelValue() -> float", "HasTag(tag) -> bool", "GetTint() -> r,g,b"},
 	},
 }
 

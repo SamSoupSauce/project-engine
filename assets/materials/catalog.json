@@ -1,0 +1,53 @@
+{
+  "materials": [
+    {
+      "id": "wood",
+      "display_name": "Pine Wood",
+      "visual": { "shading_model": "pbr_rough", "roughness": 0.85, "metallic": 0.0, "tint": [0.76, 0.6, 0.42] },
+      "physics": { "density": 500.0, "friction": 0.6, "restitution": 0.15, "penetration_resistance": 20 },
+      "gameplay": { "fuel_value": 120.0, "ignition_temp_c": 300, "crafting_tags": ["wood", "plank", "combustible"], "impact_sound_tag": "sfx_impact_wood" }
+    },
+    {
+      "id": "metal_steel",
+      "display_name": "Structural Steel",
+      "visual": { "shading_model": "pbr_metallic", "roughness": 0.35, "metallic": 0.95, "tint": [0.8, 0.82, 0.85] },
+      "physics": { "density": 7850.0, "friction": 0.4, "restitution": 0.05, "penetration_resistance": 150 },
+      "gameplay": { "fuel_value": 0.0, "ignition_temp_c": 0, "crafting_tags": ["metal", "hard_tool_source", "reinforcement"], "impact_sound_tag": "sfx_impact_metal" }
+    },
+    {
+      "id": "plastic_rigid",
+      "display_name": "Hard Plastic",
+      "visual": { "shading_model": "pbr_smooth", "roughness": 0.4, "metallic": 0.05, "tint": [0.9, 0.9, 0.9] },
+      "physics": { "density": 1050.0, "friction": 0.35, "restitution": 0.3, "penetration_resistance": 10 },
+      "gameplay": { "fuel_value": 60.0, "ignition_temp_c": 250, "waterproof": true, "crafting_tags": ["plastic", "handle_material", "insulator"], "impact_sound_tag": "sfx_impact_plastic" }
+    },
+    {
+      "id": "rock_granite",
+      "display_name": "Granite Rock",
+      "visual": { "shading_model": "pbr_rough", "roughness": 0.95, "metallic": 0.0, "tint": [0.55, 0.55, 0.58] },
+      "physics": { "density": 2700.0, "friction": 0.8, "restitution": 0.05, "penetration_resistance": 200 },
+      "gameplay": { "fuel_value": 0.0, "ignition_temp_c": 0, "crafting_tags": ["stone", "sharpening", "masonry", "blunt_weapon"], "impact_sound_tag": "sfx_impact_stone" }
+    },
+    {
+      "id": "glass",
+      "display_name": "Borosilicate Glass",
+      "visual": { "shading_model": "pbr_smooth", "roughness": 0.08, "metallic": 0.1, "tint": [0.75, 0.9, 0.95] },
+      "physics": { "density": 2230.0, "friction": 0.25, "restitution": 0.1, "penetration_resistance": 5 },
+      "gameplay": { "fuel_value": 0.0, "ignition_temp_c": 0, "crafting_tags": ["glass", "container", "transparent"], "impact_sound_tag": "sfx_impact_glass" }
+    },
+    {
+      "id": "cloth",
+      "display_name": "Woven Cloth",
+      "visual": { "shading_model": "pbr_rough", "roughness": 0.95, "metallic": 0.0, "tint": [0.7, 0.35, 0.3] },
+      "physics": { "density": 250.0, "friction": 0.7, "restitution": 0.02, "penetration_resistance": 2 },
+      "gameplay": { "fuel_value": 80.0, "ignition_temp_c": 220, "crafting_tags": ["cloth", "fiber", "combustible"], "impact_sound_tag": "sfx_impact_cloth" }
+    },
+    {
+      "id": "ceramic",
+      "display_name": "Ceramic",
+      "visual": { "shading_model": "pbr_smooth", "roughness": 0.25, "metallic": 0.05, "tint": [0.86, 0.83, 0.78] },
+      "physics": { "density": 2400.0, "friction": 0.45, "restitution": 0.12, "penetration_resistance": 12 },
+      "gameplay": { "fuel_value": 0.0, "ignition_temp_c": 0, "crafting_tags": ["ceramic", "brittle", "container"], "impact_sound_tag": "sfx_impact_ceramic" }
+    }
+  ]
+}

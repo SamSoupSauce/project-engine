@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/SamSoupSauce/project-engine/engine"
+	"github.com/SamSoupSauce/project-engine/engine/components"
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
 	lua "github.com/yuin/gopher-lua"
 )
@@ -341,6 +342,34 @@ func gameObjectMethods(b *LuaBridge) map[string]lua.LGFunction {
 				obj.AddComponent(fc)
 				pushFracture(L, fc)
 				return 1
+			case "PointLight":
+				pl := components.NewPointLightComponent()
+				if L.GetTop() >= 4 {
+					pl.SetColor(float32(L.CheckNumber(3)), float32(L.CheckNumber(4)), float32(L.CheckNumber(5)))
+				}
+				if L.GetTop() >= 6 {
+					pl.SetIntensity(float32(L.CheckNumber(6)))
+				}
+				obj.AddComponent(pl)
+				pushPointLight(L, pl)
+				return 1
+			case "SpotLight":
+				sl := components.NewSpotLightComponent()
+				if L.GetTop() >= 4 {
+					sl.SetColor(float32(L.CheckNumber(3)), float32(L.CheckNumber(4)), float32(L.CheckNumber(5)))
+				}
+				if L.GetTop() >= 6 {
+					sl.SetIntensity(float32(L.CheckNumber(6)))
+				}
+				obj.AddComponent(sl)
+				pushSpotLight(L, sl)
+				return 1
+			case "Material":
+				matID := L.OptString(3, "")
+				mc := components.NewMaterialComponent(matID, nil)
+				obj.AddComponent(mc)
+				pushMaterialComponent(L, mc)
+				return 1
 			default:
 				if b != nil {
 					if def := b.getCustomComponentDef(compName); def != nil {
@@ -357,6 +386,19 @@ func gameObjectMethods(b *LuaBridge) map[string]lua.LGFunction {
 				L.RaiseError("unsupported component type %q for AddComponent", compName)
 				return 0
 			}
+		},
+		"GetMaterial": func(L *lua.LState) int {
+			obj := checkGameObject(L, 1)
+			if obj != nil {
+				for _, c := range obj.Components {
+					if mc, ok := c.(*components.MaterialComponent); ok {
+						pushMaterialComponent(L, mc)
+						return 1
+					}
+				}
+			}
+			L.Push(lua.LNil)
+			return 1
 		},
 		"RemoveComponent": func(L *lua.LState) int {
 			obj := checkGameObject(L, 1)

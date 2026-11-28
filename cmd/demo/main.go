@@ -17,6 +17,7 @@ import (
 	"github.com/AllenDang/cimgui-go/imgui"
 	"github.com/SamSoupSauce/project-engine/engine"
 	"github.com/SamSoupSauce/project-engine/pkg/luabridge"
+	"github.com/SamSoupSauce/project-engine/pkg/materials"
 	"github.com/go-gl/glfw/v3.3/glfw"
 )
 
@@ -180,6 +181,13 @@ func runDemo(ctx context.Context, opts demoServerOptions) error {
 	}
 	if err := engine.VerifyWorkspaceStructure(paths); err != nil {
 		return err
+	}
+	catalogPath := paths.ResolvePath("assets/materials/catalog.json")
+	if reg, loadErr := materials.LoadRegistry(catalogPath); loadErr != nil {
+		log.Printf("[Materials] catalog %q unavailable, using built-in seven materials: %v", filepath.ToSlash(catalogPath), loadErr)
+	} else {
+		materials.SetDefault(reg)
+		log.Printf("[Materials] loaded %d materials from %s", len(reg.List()), filepath.ToSlash(catalogPath))
 	}
 
 	cfg := engine.DefaultGLWindowConfig()

@@ -5,9 +5,10 @@ import (
 	"reflect"
 	"strings"
 
-	lua "github.com/yuin/gopher-lua"
 	"github.com/SamSoupSauce/project-engine/engine"
+	"github.com/SamSoupSauce/project-engine/engine/components"
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
+	lua "github.com/yuin/gopher-lua"
 )
 
 const (
@@ -17,6 +18,9 @@ const (
 	luaMeshRenderableTypeName  = "MeshRenderable"
 	luaRigidBodyTypeName       = "RigidBody"
 	luaScriptComponentTypeName = "ScriptComponent"
+	luaPointLightTypeName      = "PointLight"
+	luaSpotLightTypeName       = "SpotLight"
+	luaMaterialTypeName        = "Material"
 )
 
 // ComponentClass represents a Lua component class constant (e.g., Mesh, Transform, or custom Lua Component).
@@ -35,6 +39,8 @@ func (b *LuaBridge) registerComponentTypes() {
 	b.registerMeshRenderableType()
 	b.registerRigidBodyType()
 	b.registerScriptComponentType()
+	b.registerLightComponentTypes()
+	b.registerMaterialComponentType()
 }
 
 func (b *LuaBridge) registerComponentClassGlobals() {
@@ -169,6 +175,9 @@ func (b *LuaBridge) registerComponentClassGlobals() {
 		{[]string{"InteractiveComponent", "Interactive"}, "InteractiveComponent", "*spatial.InteractiveComponent"},
 		{[]string{"FractureComponent", "Fracture"}, "FractureComponent", "*spatial.FractureComponent"},
 		{[]string{"ScriptComponent"}, "ScriptComponent", "*luabridge.ScriptComponent"},
+		{[]string{"PointLight", "PointLightComponent"}, "PointLight", "*components.PointLightComponent"},
+		{[]string{"SpotLight", "SpotLightComponent"}, "SpotLight", "*components.SpotLightComponent"},
+		{[]string{"Material", "MaterialComponent"}, "Material", "*components.MaterialComponent"},
 	}
 
 	for _, def := range classDefs {
@@ -202,6 +211,9 @@ func (b *LuaBridge) wrapBuiltinComponentMetatables() {
 		luaInteractiveTypeName:     "InteractiveComponent",
 		luaFractureTypeName:        "FractureComponent",
 		luaScriptComponentTypeName: "ScriptComponent",
+		luaPointLightTypeName:      "PointLight",
+		luaSpotLightTypeName:       "SpotLight",
+		luaMaterialTypeName:        "Material",
 	}
 
 	for mtName, canonName := range metatableToCanon {
@@ -544,6 +556,202 @@ func (b *LuaBridge) registerScriptComponentType() {
 	}))
 }
 
+func (b *LuaBridge) registerLightComponentTypes() {
+	b.registerLightType(luaPointLightTypeName, func(L *lua.LState, idx int) *components.LightBase {
+		return checkPointLight(L, idx).Base()
+	}, false)
+	b.registerLightType(luaSpotLightTypeName, func(L *lua.LState, idx int) *components.LightBase {
+		return checkSpotLight(L, idx).Base()
+	}, true)
+}
+
+func (b *LuaBridge) registerLightType(typeName string, base func(*lua.LState, int) *components.LightBase, isSpot bool) {
+	mt := b.L.NewTypeMetatable(typeName)
+	methods := b.L.NewTable()
+	set := func(name string, fn lua.LGFunction) { b.L.SetField(methods, name, b.L.NewFunction(fn)) }
+
+	set("SetColor", func(L *lua.LState) int {
+		l := base(L, 1)
+		l.SetColor(float32(L.CheckNumber(2)), float32(L.CheckNumber(3)), float32(L.CheckNumber(4)))
+		return 0
+	})
+	set("GetColor", func(L *lua.LState) int {
+		l := base(L, 1)
+		L.Push(lua.LNumber(l.Color[0]))
+		L.Push(lua.LNumber(l.Color[1]))
+		L.Push(lua.LNumber(l.Color[2]))
+		return 3
+	})
+	set("SetIntensity", func(L *lua.LState) int {
+		base(L, 1).SetIntensity(float32(L.CheckNumber(2)))
+		return 0
+	})
+	set("GetIntensity", func(L *lua.LState) int {
+		L.Push(lua.LNumber(base(L, 1).Intensity))
+		return 1
+	})
+	set("SetEnabled", func(L *lua.LState) int {
+		base(L, 1).SetEnabled(L.CheckBool(2))
+		return 0
+	})
+	set("IsEnabled", func(L *lua.LState) int {
+		L.Push(lua.LBool(base(L, 1).Enabled))
+		return 1
+	})
+	set("SetRange", func(L *lua.LState) int {
+		base(L, 1).Range = float32(L.CheckNumber(2))
+		return 0
+	})
+	set("GetRange", func(L *lua.LState) int {
+		L.Push(lua.LNumber(base(L, 1).Range))
+		return 1
+	})
+	if isSpot {
+		set("SetConeAngles", func(L *lua.LState) int {
+			s := checkSpotLight(L, 1)
+			s.InnerConeAngle = float32(L.CheckNumber(2))
+			s.OuterConeAngle = float32(L.CheckNumber(3))
+			return 0
+		})
+		set("GetDirection", func(L *lua.LState) int {
+			s := checkSpotLight(L, 1)
+			L.Push(lua.LNumber(s.Direction[0]))
+			L.Push(lua.LNumber(s.Direction[1]))
+			L.Push(lua.LNumber(s.Direction[2]))
+			return 3
+		})
+		set("SetDirection", func(L *lua.LState) int {
+			s := checkSpotLight(L, 1)
+			s.Direction = [3]float32{float32(L.CheckNumber(2)), float32(L.CheckNumber(3)), float32(L.CheckNumber(4))}
+			return 0
+		})
+	}
+
+	b.L.SetField(mt, "__index", b.L.NewFunction(func(L *lua.LState) int {
+		l := base(L, 1)
+		key := L.CheckString(2)
+		if fn := L.GetField(methods, key); fn != lua.LNil {
+			L.Push(fn)
+			return 1
+		}
+		switch key {
+		case "color", "Color":
+			L.Push(vec3ToTable(L, engine.NewVector3(l.Color[0], l.Color[1], l.Color[2])))
+		case "intensity", "Intensity":
+			L.Push(lua.LNumber(l.Intensity))
+		case "range", "Range":
+			L.Push(lua.LNumber(l.Range))
+		case "enabled", "Enabled":
+			L.Push(lua.LBool(l.Enabled))
+		case "cast_shadows", "CastShadows":
+			L.Push(lua.LBool(l.CastShadows))
+		default:
+			if isSpot {
+				s := checkSpotLight(L, 1)
+				switch key {
+				case "inner_cone_angle", "InnerConeAngle":
+					L.Push(lua.LNumber(s.InnerConeAngle))
+					return 1
+				case "outer_cone_angle", "OuterConeAngle":
+					L.Push(lua.LNumber(s.OuterConeAngle))
+					return 1
+				case "direction", "Direction":
+					L.Push(vec3ToTable(L, engine.NewVector3(s.Direction[0], s.Direction[1], s.Direction[2])))
+					return 1
+				}
+			}
+			L.Push(lua.LNil)
+		}
+		return 1
+	}))
+	b.L.SetField(mt, "__tostring", b.L.NewFunction(func(L *lua.LState) int {
+		L.Push(lua.LString(typeName))
+		return 1
+	}))
+}
+
+func (b *LuaBridge) registerMaterialComponentType() {
+	mt := b.L.NewTypeMetatable(luaMaterialTypeName)
+	methods := b.L.NewTable()
+	set := func(name string, fn lua.LGFunction) { b.L.SetField(methods, name, b.L.NewFunction(fn)) }
+	set("GetID", func(L *lua.LState) int {
+		m := checkMaterialComponent(L, 1)
+		L.Push(lua.LString(m.MaterialID))
+		return 1
+	})
+	set("GetDensity", func(L *lua.LState) int {
+		L.Push(lua.LNumber(checkMaterialComponent(L, 1).GetDensity()))
+		return 1
+	})
+	set("GetFriction", func(L *lua.LState) int {
+		L.Push(lua.LNumber(checkMaterialComponent(L, 1).GetFriction()))
+		return 1
+	})
+	set("GetFuelValue", func(L *lua.LState) int {
+		L.Push(lua.LNumber(checkMaterialComponent(L, 1).GetFuelValue()))
+		return 1
+	})
+	set("HasTag", func(L *lua.LState) int {
+		L.Push(lua.LBool(checkMaterialComponent(L, 1).HasCraftingTag(L.CheckString(2))))
+		return 1
+	})
+	set("has_tag", func(L *lua.LState) int {
+		L.Push(lua.LBool(checkMaterialComponent(L, 1).HasCraftingTag(L.CheckString(2))))
+		return 1
+	})
+	set("get_density", func(L *lua.LState) int {
+		L.Push(lua.LNumber(checkMaterialComponent(L, 1).GetDensity()))
+		return 1
+	})
+	set("GetTint", func(L *lua.LState) int {
+		tint, _, _ := checkMaterialComponent(L, 1).RenderTint()
+		L.Push(lua.LNumber(tint[0]))
+		L.Push(lua.LNumber(tint[1]))
+		L.Push(lua.LNumber(tint[2]))
+		return 3
+	})
+
+	b.L.SetField(mt, "__index", b.L.NewFunction(func(L *lua.LState) int {
+		m := checkMaterialComponent(L, 1)
+		key := L.CheckString(2)
+		if fn := L.GetField(methods, key); fn != lua.LNil {
+			L.Push(fn)
+			return 1
+		}
+		switch key {
+		case "id", "ID", "material_id":
+			L.Push(lua.LString(m.MaterialID))
+		case "density", "Density":
+			L.Push(lua.LNumber(m.GetDensity()))
+		case "friction", "Friction":
+			L.Push(lua.LNumber(m.GetFriction()))
+		case "fuel_value", "FuelValue":
+			L.Push(lua.LNumber(m.GetFuelValue()))
+		case "display_name", "DisplayName", "name", "Name":
+			if m.Material != nil {
+				L.Push(lua.LString(m.Material.DisplayName))
+			} else {
+				L.Push(lua.LNil)
+			}
+		case "roughness", "Roughness":
+			if m.Material != nil {
+				L.Push(lua.LNumber(m.Material.Visual.Roughness))
+			} else {
+				L.Push(lua.LNil)
+			}
+		case "metallic", "Metallic":
+			if m.Material != nil {
+				L.Push(lua.LNumber(m.Material.Visual.Metallic))
+			} else {
+				L.Push(lua.LNil)
+			}
+		default:
+			L.Push(lua.LNil)
+		}
+		return 1
+	}))
+}
+
 func resolveComponentAlias(name string) string {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "transform", "transformcomponent", "*engine.transformcomponent":
@@ -566,6 +774,12 @@ func resolveComponentAlias(name string) string {
 		return "FractureComponent"
 	case "script", "scriptcomponent", "*luabridge.scriptcomponent":
 		return "ScriptComponent"
+	case "pointlight", "pointlightcomponent", "*components.pointlightcomponent":
+		return "PointLight"
+	case "spotlight", "spotlightcomponent", "*components.spotlightcomponent":
+		return "SpotLight"
+	case "material", "materialcomponent", "*components.materialcomponent":
+		return "Material"
 	default:
 		return strings.TrimSpace(name)
 	}
@@ -593,6 +807,12 @@ func componentReflectType(name string) reflect.Type {
 		return reflect.TypeOf((*spatial.FractureComponent)(nil))
 	case "ScriptComponent":
 		return reflect.TypeOf((*ScriptComponent)(nil))
+	case "PointLight":
+		return reflect.TypeOf((*components.PointLightComponent)(nil))
+	case "SpotLight":
+		return reflect.TypeOf((*components.SpotLightComponent)(nil))
+	case "Material":
+		return reflect.TypeOf((*components.MaterialComponent)(nil))
 	default:
 		return nil
 	}
@@ -620,6 +840,12 @@ func componentCanonicalName(comp engine.Component) string {
 		return "FractureComponent"
 	case *ScriptComponent:
 		return "ScriptComponent"
+	case *components.PointLightComponent:
+		return "PointLight"
+	case *components.SpotLightComponent:
+		return "SpotLight"
+	case *components.MaterialComponent:
+		return "Material"
 	case *LuaComponent:
 		return c.TypeName
 	default:
@@ -655,6 +881,15 @@ func pushEngineComponent(L *lua.LState, comp engine.Component) bool {
 		return true
 	case *ScriptComponent:
 		pushScriptComponent(L, c)
+		return true
+	case *components.PointLightComponent:
+		pushPointLight(L, c)
+		return true
+	case *components.SpotLightComponent:
+		pushSpotLight(L, c)
+		return true
+	case *components.MaterialComponent:
+		pushMaterialComponent(L, c)
 		return true
 	case *LuaComponent:
 		pushLuaComponent(L, c)
@@ -921,4 +1156,64 @@ func checkScriptComponent(L *lua.LState, idx int) *ScriptComponent {
 	}
 	L.ArgError(idx, "ScriptComponent expected")
 	return nil
+}
+
+func checkPointLight(L *lua.LState, idx int) *components.PointLightComponent {
+	ud := L.CheckUserData(idx)
+	if p, ok := ud.Value.(*components.PointLightComponent); ok && p != nil {
+		return p
+	}
+	L.ArgError(idx, "PointLight expected")
+	return nil
+}
+
+func checkSpotLight(L *lua.LState, idx int) *components.SpotLightComponent {
+	ud := L.CheckUserData(idx)
+	if s, ok := ud.Value.(*components.SpotLightComponent); ok && s != nil {
+		return s
+	}
+	L.ArgError(idx, "SpotLight expected")
+	return nil
+}
+
+func checkMaterialComponent(L *lua.LState, idx int) *components.MaterialComponent {
+	ud := L.CheckUserData(idx)
+	if m, ok := ud.Value.(*components.MaterialComponent); ok && m != nil {
+		return m
+	}
+	L.ArgError(idx, "Material expected")
+	return nil
+}
+
+func pushPointLight(L *lua.LState, p *components.PointLightComponent) {
+	if p == nil {
+		L.Push(lua.LNil)
+		return
+	}
+	ud := L.NewUserData()
+	ud.Value = p
+	L.SetMetatable(ud, L.GetTypeMetatable(luaPointLightTypeName))
+	L.Push(ud)
+}
+
+func pushSpotLight(L *lua.LState, s *components.SpotLightComponent) {
+	if s == nil {
+		L.Push(lua.LNil)
+		return
+	}
+	ud := L.NewUserData()
+	ud.Value = s
+	L.SetMetatable(ud, L.GetTypeMetatable(luaSpotLightTypeName))
+	L.Push(ud)
+}
+
+func pushMaterialComponent(L *lua.LState, m *components.MaterialComponent) {
+	if m == nil {
+		L.Push(lua.LNil)
+		return
+	}
+	ud := L.NewUserData()
+	ud.Value = m
+	L.SetMetatable(ud, L.GetTypeMetatable(luaMaterialTypeName))
+	L.Push(ud)
 }

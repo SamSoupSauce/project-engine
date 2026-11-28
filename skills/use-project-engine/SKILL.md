@@ -217,5 +217,26 @@ ffi.C.Theme_SetStyleVec2("ItemSpacing", 8.0, 5.0)       -- Vec2 style value
 ```
 Unknown color / style names are logged and ignored. The theme file is LuaJIT-only and is skipped by the gopher-lua script loader; query `docs theme` for the full name list.
 
+## 4e. Dynamic Lights & Materials (Ticket 0032)
+Seven catalog materials ship in `assets/materials/catalog.json` (loaded at startup): `wood`, `metal_steel`, `plastic_rigid`, `rock_granite`, `glass`, `cloth`, `ceramic`. A `Material` component drives the forward shader tint/specular and supplies density/friction for Jolt auto-mass (`mass <= 0` => `volume * density`), plus crafting tags.
+
+```lua
+local mug = spawn("mug")                 -- existing object
+local mat = mug:GetMaterial()
+print(mat:GetID(), mat:GetDensity(), mat:GetFuelValue())
+print(mat:has_tag("brittle"), mat:HasTag("container"))
+
+local lamp = spawn("lamp")
+local light = lamp:AddComponent("SpotLight")
+light:SetColor(1.0, 0.8, 0.55)
+light:SetIntensity(3.5)
+light:SetRange(9.0)
+light:SetConeAngles(15, 30)              -- degrees, inner/outer
+light:SetDirection(0, -1, 0)             -- local forward defaults to -Z
+light:SetEnabled(true)
+```
+
+The forward pass supports up to **16 point** and **8 spot** lights per frame, with Blinn-Phong shading, `1/(1 + d²/r²)` attenuation, and a hard cutoff at `Range`. `CastShadows` is stored for a future shadow ticket. Inspect with `docs PointLight`, `docs SpotLight`, `docs Material`.
+
 ## 5. Reference Examples
 See [examples/](examples/) for ready-to-run shell scripts (`ping.sh`, `query_docs.sh`, `query_prefabs_and_components.sh`, `spawn_prefab.sh`, `console_exec.sh`, `run_script_and_refresh_docs.sh`, `capture_frame.sh`, `ws_stream.sh`).

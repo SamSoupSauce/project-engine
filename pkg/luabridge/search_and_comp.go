@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"strings"
 
-	lua "github.com/yuin/gopher-lua"
 	"github.com/SamSoupSauce/project-engine/engine"
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
+	lua "github.com/yuin/gopher-lua"
 )
 
 // ScriptSearchResult describes a Lua script discovered under ScriptsDir.
@@ -162,6 +162,7 @@ func (b *LuaBridge) SearchComponents(query string) []ComponentSearchResult {
 	builtinOrder := []string{
 		"Transform", "Mesh", "MeshRenderable", "Renderable", "Renderable2D",
 		"RigidBody", "CharacterController", "InteractiveComponent", "FractureComponent", "ScriptComponent",
+		"PointLight", "SpotLight", "Material",
 	}
 	for _, name := range builtinOrder {
 		doc, ok := componentDocs[name]

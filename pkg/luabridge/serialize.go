@@ -7,9 +7,10 @@ import (
 	"sort"
 	"strings"
 
-	lua "github.com/yuin/gopher-lua"
 	"github.com/SamSoupSauce/project-engine/engine"
+	"github.com/SamSoupSauce/project-engine/engine/components"
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
+	lua "github.com/yuin/gopher-lua"
 )
 
 type vec3JSON struct {
@@ -126,6 +127,34 @@ func buildComponentSummaryJSON(c engine.Component) componentSummaryJSON {
 			"script_path": typed.ScriptPath,
 			"script_name": typed.ScriptName,
 		}
+	case *components.PointLightComponent:
+		summary.Details = map[string]any{
+			"color":        vec3JSON{X: typed.Color[0], Y: typed.Color[1], Z: typed.Color[2]},
+			"intensity":    typed.Intensity,
+			"range":        typed.Range,
+			"enabled":      typed.Enabled,
+			"cast_shadows": typed.CastShadows,
+		}
+	case *components.SpotLightComponent:
+		summary.Details = map[string]any{
+			"color":            vec3JSON{X: typed.Color[0], Y: typed.Color[1], Z: typed.Color[2]},
+			"intensity":        typed.Intensity,
+			"range":            typed.Range,
+			"enabled":          typed.Enabled,
+			"cast_shadows":     typed.CastShadows,
+			"inner_cone_angle": typed.InnerConeAngle,
+			"outer_cone_angle": typed.OuterConeAngle,
+			"direction":        vec3JSON{X: typed.Direction[0], Y: typed.Direction[1], Z: typed.Direction[2]},
+		}
+	case *components.MaterialComponent:
+		details := map[string]any{"material_id": typed.MaterialID}
+		if typed.Material != nil {
+			details["display_name"] = typed.Material.DisplayName
+			details["density"] = typed.Material.Physics.Density
+			details["friction"] = typed.Material.Physics.Friction
+			details["restitution"] = typed.Material.Physics.Restitution
+		}
+		summary.Details = details
 	case *LuaComponent:
 		if typed.Fields != nil {
 			details := make(map[string]any)

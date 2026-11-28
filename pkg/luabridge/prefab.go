@@ -12,9 +12,10 @@ import (
 	"strings"
 	"sync"
 
-	lua "github.com/yuin/gopher-lua"
 	"github.com/SamSoupSauce/project-engine/engine"
+	"github.com/SamSoupSauce/project-engine/engine/components"
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
+	lua "github.com/yuin/gopher-lua"
 )
 
 const defaultPrefabsDir = "prefabs"
@@ -656,6 +657,39 @@ func (s *PrefabService) attachComponentFromSpec(obj *engine.GameObject, spec eng
 		obj.AddComponent(fc)
 		return nil
 
+	case "PointLight":
+		pl := components.NewPointLightComponent()
+		applyLightDetails(&pl.LightBase, details)
+		obj.AddComponent(pl)
+		return nil
+
+	case "SpotLight":
+		sl := components.NewSpotLightComponent()
+		applyLightDetails(&sl.LightBase, details)
+		if v, ok := detailFloat(details, "inner_cone_angle"); ok {
+			sl.InnerConeAngle = float32(v)
+		}
+		if v, ok := detailFloat(details, "outer_cone_angle"); ok {
+			sl.OuterConeAngle = float32(v)
+		}
+		if v, ok := detailVec3(details, "direction"); ok {
+			sl.Direction = [3]float32{v.X, v.Y, v.Z}
+		}
+		obj.AddComponent(sl)
+		return nil
+
+	case "Material":
+		id := detailString(details, "material_id")
+		if id == "" {
+			id = detailString(details, "id")
+		}
+		mc := components.NewMaterialComponent(id, nil)
+		if mc.Material == nil && id != "" {
+			return fmt.Errorf("Material component references unknown material %q", id)
+		}
+		obj.AddComponent(mc)
+		return nil
+
 	case "ScriptComponent":
 		scriptPath := detailString(details, "script_path")
 		if scriptPath == "" {
@@ -890,6 +924,24 @@ func sanitizeFileStem(s string) string {
 		}
 	}
 	return sb.String()
+}
+
+func applyLightDetails(l *components.LightBase, details map[string]any) {
+	if c, ok := detailVec3(details, "color"); ok {
+		l.Color = [3]float32{c.X, c.Y, c.Z}
+	}
+	if v, ok := detailFloat(details, "intensity"); ok {
+		l.Intensity = float32(v)
+	}
+	if v, ok := detailFloat(details, "range"); ok {
+		l.Range = float32(v)
+	}
+	if b, ok := detailBool(details, "enabled"); ok {
+		l.Enabled = b
+	}
+	if b, ok := detailBool(details, "cast_shadows"); ok {
+		l.CastShadows = b
+	}
 }
 
 func detailVec3(details map[string]any, key string) (engine.Vector3, bool) {
