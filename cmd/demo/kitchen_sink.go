@@ -12,6 +12,7 @@ import (
 	"github.com/SamSoupSauce/project-engine/engine/hazards"
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
 	"github.com/SamSoupSauce/project-engine/pkg/luabridge"
+	"github.com/SamSoupSauce/project-engine/pkg/props"
 	"github.com/SamSoupSauce/project-engine/pkg/tileimporter"
 )
 
@@ -156,6 +157,7 @@ func newKitchenSinkDemoScene(glCtx *engine.GLContext, paths engine.ResolvedWorks
 
 	s.loadTileMapStage()
 	s.spawnShowcaseProps()
+	s.spawnModularLamps()
 	s.spawnLightingShowcase()
 	s.setupHUDOverlays()
 	s.updateCameraPosition()
@@ -203,6 +205,39 @@ func (s *KitchenSinkDemoScene) loadTileMapStage() {
 		tileObj.AddComponent(mr)
 		s.AddObject(tileObj)
 		s.tileMapObj = tileObj
+	}
+}
+
+func (s *KitchenSinkDemoScene) spawnModularLamps() {
+	if s == nil || s.BaseScene == nil {
+		return
+	}
+	cat, err := props.LoadLampCatalog(s.paths.ResolvePath("assets/lamps/catalog.json"))
+	if err != nil {
+		s.warnings = append(s.warnings, fmt.Sprintf("modular lamps disabled: %v", err))
+		return
+	}
+	specs := []struct {
+		id, body, shade, bulb string
+		position              engine.Vector3
+	}{
+		{"modular_table_lamp", "lamp_table_ceramic", "lamp_shade_linen_small", "lamp_bulb_e26_warm", engine.NewVector3(-3.35, 0.55, 0.5)},
+		{"modular_floor_lamp", "lamp_floor_steel", "lamp_shade_linen_wide", "lamp_bulb_e27_globe", engine.NewVector3(3.45, 0.55, 0.5)},
+		{"modular_pendant_lamp", "lamp_pendant_brass", "lamp_shade_metal_industrial", "lamp_bulb_e26_clear", engine.NewVector3(0.2, 2.45, -1.8)},
+	}
+	for _, spec := range specs {
+		asm, buildErr := cat.Build(spec.body, spec.shade, spec.bulb, props.LampBuildOptions{
+			ID:        spec.id,
+			Position:  spec.position,
+			Scene:     s.BaseScene,
+			World:     s.physicsWorld,
+			AssetRoot: s.paths.RootDir,
+		})
+		if buildErr != nil {
+			s.warnings = append(s.warnings, fmt.Sprintf("modular lamp %s: %v", spec.id, buildErr))
+			continue
+		}
+		s.propObjects[asm.Root.ID] = asm.Root
 	}
 }
 
