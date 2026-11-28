@@ -7,7 +7,7 @@ endif
 BIN_DIR := bin
 DIST_DIR := dist/project-engine
 TARGET := $(BIN_DIR)/project-engine$(EXE_EXT)
-VERSION ?= 0.1.1
+VERSION ?= 0.1.2
 LDFLAGS := -X github.com/SamSoupSauce/project-engine/engine.Version=$(VERSION)
 export CGO_LDFLAGS_ALLOW := -l:.*\.a
 

@@ -368,8 +368,8 @@ jobs:
 
           if [ "${{ matrix.run_tests }}" = "true" ]; then
             go vet ./engine ./pkg/luabridge ./pkg/tileimporter ./cmd/demo
-            go test -count=1 ./...
-            go test -race -count=1 ./engine/spatial ./engine/hazards ./pkg/props ./pkg/tileimporter
+            go test -count=1 ./... 2>&1 | tee "${RUNNER_TEMP}/macos-test.log"
+            go test -race -count=1 ./engine/spatial ./engine/hazards ./pkg/props ./pkg/tileimporter 2>&1 | tee -a "${RUNNER_TEMP}/macos-test.log"
           fi
 
           mkdir -p dist/project-engine/config release-artifacts
@@ -382,6 +382,26 @@ jobs:
           cp engine.json dist/project-engine/engine.json
           cp -R assets scripts prefabs dist/project-engine/
           tar -czf "release-artifacts/project-engine-${VER}-darwin-${ARCH}.tar.gz" -C dist/project-engine .
+
+      - name: Surface macOS test failures
+        if: failure() && matrix.goos == 'darwin' && matrix.run_tests
+        shell: bash
+        run: |
+          LOG="${RUNNER_TEMP}/macos-test.log"
+          {
+            echo "## macOS test failure"
+            if [ -f "$LOG" ]; then
+              echo '```'
+              grep -n -B2 -A20 -E -- '--- FAIL|panic:|^FAIL' "$LOG" | head -250
+              echo '```'
+              echo "### log tail"
+              echo '```'
+              tail -80 "$LOG"
+              echo '```'
+            else
+              echo "Job failed before test output was captured."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload target archive artifact
         uses: actions/upload-artifact@v4
