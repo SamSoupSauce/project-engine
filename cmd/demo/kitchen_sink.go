@@ -117,6 +117,10 @@ type KitchenSinkDemoScene struct {
 	simulatePhys  bool
 	lampFractured bool
 
+	pointLightObj       *engine.GameObject
+	pointLightTransform *engine.TransformComponent
+	lightWalkDeg        float32
+
 	orbitYawDeg   float32
 	orbitPitchDeg float32
 	orbitDistance float32
@@ -211,6 +215,8 @@ func (s *KitchenSinkDemoScene) spawnLightingShowcase() {
 	wt := engine.NewTransformComponent()
 	wt.SetPosition(engine.NewVector3(1.8, 2.4, 1.1))
 	warm.AddComponent(wt)
+	s.pointLightObj = warm
+	s.pointLightTransform = wt
 	pl := components.NewPointLightComponent()
 	pl.SetColor(1.0, 0.82, 0.62)
 	pl.SetIntensity(3.0)
@@ -363,6 +369,22 @@ func (s *KitchenSinkDemoScene) Update(dt float32) {
 			s.rotDeg -= 360
 		}
 		s.cubeTransform.SetRotation(engine.NewVector3(s.rotDeg*0.55, s.rotDeg, 0))
+	}
+
+	// Walk the warm point light in a slow circle around the prop cluster so the
+	// Blinn-Phong falloff and specular highlights are visible on every pass.
+	if s.pointLightTransform != nil {
+		s.lightWalkDeg += 34 * dt
+		if s.lightWalkDeg >= 360 {
+			s.lightWalkDeg -= 360
+		}
+		rad := float64(s.lightWalkDeg) * math.Pi / 180
+		const walkRadius = 2.35
+		s.pointLightTransform.SetPosition(engine.NewVector3(
+			float32(math.Cos(rad)*walkRadius),
+			2.35+float32(math.Sin(rad*2))*0.18,
+			float32(math.Sin(rad)*walkRadius),
+		))
 	}
 	s.updateCameraPosition()
 }

@@ -236,6 +236,9 @@ func runDemo(ctx context.Context, opts demoServerOptions) error {
 	if scene.tileMapObj != nil {
 		bridge.RegisterGameObject("tiles", scene.tileMapObj)
 	}
+	if scene.pointLightObj != nil {
+		bridge.RegisterGameObject("light_point_warm", scene.pointLightObj)
+	}
 	bridge.RegisterGameObject("hud_accent", scene.hudBarObj)
 	bridge.RegisterGameObject("hud_status", scene.hudStatusObj)
 	bridge.RegisterGameObject("hud_crosshair", scene.crosshair)
