@@ -89,11 +89,12 @@ void main() {
         float d = length(toLight);
         if (d < 0.0001) { continue; }
         float dn = d / uPointRange[i];
-        // Point lights use a soft range window (no cutoff ring) and a near-field
-        // softening term so close surfaces are not blown out relative to mid-range.
+        // Point lights use a soft range window (no cutoff ring) and a strong
+        // near-field softening term: close surfaces are much dimmer, while the
+        // mid/far falloff is lifted slightly so lamps read as room light.
         float fade = 1.0 - smoothstep(0.80, 1.0, dn);
-        float nearSoften = 0.45 * (1.0 - clamp(dn, 0.0, 1.0));
-        float attenuation = fade / (1.0 + dn * dn + nearSoften);
+        float nearSoften = 6.0 * pow(1.0 - clamp(dn, 0.0, 1.0), 2.0);
+        float attenuation = fade / (1.0 + 0.60 * dn * dn + nearSoften);
         lit += base * shade(N, V, toLight / d, uPointColor[i], uPointIntensity[i], attenuation);
     }
 

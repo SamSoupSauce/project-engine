@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/SamSoupSauce/project-engine/engine"
-	"github.com/SamSoupSauce/project-engine/engine/components"
 	"github.com/SamSoupSauce/project-engine/engine/hazards"
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
 	"github.com/SamSoupSauce/project-engine/pkg/luabridge"
@@ -120,10 +119,6 @@ type KitchenSinkDemoScene struct {
 	simulatePhys  bool
 	lampFractured bool
 
-	pointLightObj       *engine.GameObject
-	pointLightTransform *engine.TransformComponent
-	lightWalkDeg        float32
-
 	lampCatalog *props.LampCatalog
 	procLamps   []*engine.GameObject
 	procLampSeq int
@@ -164,7 +159,6 @@ func newKitchenSinkDemoScene(glCtx *engine.GLContext, paths engine.ResolvedWorks
 	s.loadTileMapStage()
 	s.spawnShowcaseProps()
 	s.spawnModularLamps()
-	s.spawnLightingShowcase()
 	s.setupHUDOverlays()
 	s.updateCameraPosition()
 	return s
@@ -337,45 +331,6 @@ func compatibleLampBulbs(cat *props.LampCatalog, body *props.LampBody) []*props.
 	return out
 }
 
-func (s *KitchenSinkDemoScene) spawnLightingShowcase() {
-	if s == nil || s.BaseScene == nil {
-		return
-	}
-
-	warm := engine.NewGameObject("light_point_warm", "Warm Point Light")
-	wt := engine.NewTransformComponent()
-	wt.SetPosition(engine.NewVector3(1.8, 2.4, 1.1))
-	warm.AddComponent(wt)
-	s.pointLightObj = warm
-	s.pointLightTransform = wt
-	pl := components.NewPointLightComponent()
-	pl.SetColor(1.0, 0.82, 0.62)
-	pl.SetIntensity(3.0)
-	pl.Range = 7.5
-	warm.AddComponent(pl)
-	s.AddObject(warm)
-
-	spot := engine.NewGameObject("light_spot_stage", "Stage Spot Light")
-	st := engine.NewTransformComponent()
-	spotPos := engine.NewVector3(-2.4, 3.4, 2.2)
-	st.SetPosition(spotPos)
-	spot.AddComponent(st)
-	sl := components.NewSpotLightComponent()
-	sl.SetColor(0.72, 0.86, 1.0)
-	sl.SetIntensity(4.0)
-	sl.Range = 10.0
-	sl.InnerConeAngle = 18
-	sl.OuterConeAngle = 32
-	target := engine.NewVector3(0.2, 0.8, 0.0)
-	dx, dy, dz := target.X-spotPos.X, target.Y-spotPos.Y, target.Z-spotPos.Z
-	length := float32(math.Sqrt(float64(dx*dx + dy*dy + dz*dz)))
-	if length > 0 {
-		sl.Direction = [3]float32{dx / length, dy / length, dz / length}
-	}
-	spot.AddComponent(sl)
-	s.AddObject(spot)
-}
-
 func (s *KitchenSinkDemoScene) spawnShowcaseProps() {
 	for _, spec := range kitchenSinkPropSpecs {
 		modelPath := s.paths.ResolvePath(spec.ModelRel)
@@ -500,22 +455,6 @@ func (s *KitchenSinkDemoScene) Update(dt float32) {
 			s.rotDeg -= 360
 		}
 		s.cubeTransform.SetRotation(engine.NewVector3(s.rotDeg*0.55, s.rotDeg, 0))
-	}
-
-	// Walk the warm point light in a slow circle around the prop cluster so the
-	// Blinn-Phong falloff and specular highlights are visible on every pass.
-	if s.pointLightTransform != nil {
-		s.lightWalkDeg += 34 * dt
-		if s.lightWalkDeg >= 360 {
-			s.lightWalkDeg -= 360
-		}
-		rad := float64(s.lightWalkDeg) * math.Pi / 180
-		const walkRadius = 2.35
-		s.pointLightTransform.SetPosition(engine.NewVector3(
-			float32(math.Cos(rad)*walkRadius),
-			2.35+float32(math.Sin(rad*2))*0.18,
-			float32(math.Sin(rad)*walkRadius),
-		))
 	}
 	s.updateCameraPosition()
 }
