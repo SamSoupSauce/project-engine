@@ -108,6 +108,8 @@ var builtinSubsystemDocs = map[string]DocsSubsystemItem{
 			"tick(self, dtMs): fixed-timestep simulation update (default 16ms).",
 			"event(name, self, sender, data): scene/entity event dispatch.",
 			"spawn(self, sender) & despawn(self, sender, data): entity lifecycle boundaries.",
+			"obj:AddScript(path, [config]) attaches an independent script instance; its optional init(self, entity, config) runs immediately.",
+			"CallHook dispatches fn(self, entity, ...) to every AddScript instance plus registered LuaComponent listeners.",
 		},
 	},
 	"components": {
@@ -154,6 +156,18 @@ var builtinSubsystemDocs = map[string]DocsSubsystemItem{
 			"Default root is '.' with subdirectories assets/, scripts/, prefabs/, and config/ (configurable via engine.json).",
 			"Startup verifies all required folders exist and fails fast with actionable instructions unless --init-dirs is passed.",
 			"Lua helper workspace_paths() returns { root, assets, scripts, prefabs, config }.",
+		},
+	},
+	"prop": {
+		Topic:       "prop",
+		Description: "Compositional Prop manifests: node/pool trees, deterministic resolution, and the ImGui Prop Manager.",
+		Usage:       "props [query] | prop_resolve <id> | engine.resolve_prop | engine.query_props",
+		Details: []string{
+			"Data model: Prop -> Node (type_pool, children) -> Pool (options, mode) -> PoolOption (payload with model/material/sub-pools).",
+			"Lua API: props.list([query]), resolve(id, selections), validate(id).",
+			"Shell: props [query], prop_resolve <id>.",
+			"Bridge RPC: engine.query_props, engine.resolve_prop ({id, selections}), engine.query_prop ({id}).",
+			"Manifests are JSON files (*.prop.json) under scripts/props; seed makes resolution reproducible.",
 		},
 	},
 	"tilemap": {
