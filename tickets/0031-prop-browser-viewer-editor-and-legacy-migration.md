@@ -65,6 +65,6 @@ Final phase of the GameObject-first prop architecture. Tickets 0029 and 0030 del
 
 ---
 ### Clarification Log
-- **Source:** supplied `tickets/0031.md` specification from the design assistant.
+- **Source:** supplied design-assistant specification for the composable prop architecture.
 - **Split:** 0029 = schema/registry/assembler; 0030 = runtime Lua/CLI/physics/persistence; 0031 = GUI + legacy migration.
 - **Known gap:** the engine has no offscreen render target or light component; the live viewport work and any `LightEmitter` support must add them rather than assume they exist.
