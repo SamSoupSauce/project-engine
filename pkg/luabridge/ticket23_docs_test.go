@@ -47,7 +47,7 @@ func TestTicket23DynamicDocsRegistryAndTransports(t *testing.T) {
 
 	// 1. `docs` with no args lists subsystems, native commands, components, and hooks.
 	idxOut := console.ExecuteCommand("docs")
-	for _, want := range []string{"jolt", "shell.register", "prefab.format", "scripts.list", "Transform", "tick(self, dtMs)"} {
+	for _, want := range []string{"jolt", "shell.register", "prefab.format", "scripts.list", "Transform", "Tick(self, dtMs)"} {
 		if !strings.Contains(idxOut, want) {
 			t.Fatalf("expected docs index to contain %q, got:\n%s", want, idxOut)
 		}

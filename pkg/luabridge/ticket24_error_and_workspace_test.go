@@ -25,8 +25,8 @@ func TestGracefulScriptLoadAndRuntimeErrors(t *testing.T) {
 	}
 	validPath := filepath.Join(compDir, "b_good.lua")
 	validSrc := `
-GoodSpinner = Component("GoodSpinner", { speed = 2.0 }, { tick = { "number" } })
-function GoodSpinner:tick(dt)
+GoodSpinner = Component("GoodSpinner", { speed = 2.0 }, { Tick = { "number" } })
+function GoodSpinner:Tick(dt)
 	self.speed = self.speed + dt
 end
 `

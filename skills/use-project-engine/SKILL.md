@@ -62,7 +62,7 @@ Whenever this skill is activated or the user issues a Project Engine task, you *
      - Native Go shell commands (`help`, `docs`, `tutorial`, `scripts.list`, `scripts.run`, `scripts.reload`, `scripts.unload`, `comp`, `prefabs`, `edit`, etc.)
      - Dynamically registered Lua shell commands (`shell.register(...)`)
      - Registered ECS component schemas (built-in and custom Lua `Component(...)` types such as `Rotator`)
-     - Engine lifecycle hooks (`load`, `unload`, `tick`, `event`, `spawn`, `despawn`)
+     - Engine lifecycle hooks (`Load`, `Unload`, `Tick`, `Event`, `Spawn`, `Despawn`, `Update`)
    - Cache the returned capabilities in your working context.
 
 2. **Dynamic Tool State Maintenance:**
@@ -202,7 +202,7 @@ local script = crate:AddScript("scripts/props/destructible.lua", { hp = 50 })
 
 crate:CallHook("OnBreak", "hit_point")  -- dispatches fn(self, entity, ...) to every script, returns count
 ```
-Paths resolve as given, then relative to the workspace `scripts/` directory; `.lua` may be omitted. Lifecycle hooks (`load`, `tick`, `event`, `spawn`, `despawn`, `render`) are forwarded to every script instance.
+Paths resolve as given, then relative to the workspace `scripts/` directory; `.lua` may be omitted. Lifecycle hooks (`Load`, `Unload`, `Tick`, `Event`, `Spawn`, `Despawn`, `Render`) are forwarded to every script instance; `Update(sender, hookName, argsTable)` observes every hook except `Tick`.
 
 ## 4d. UI Themes (Ticket 0028)
 ImGui is skinned from `scripts/theme.lua` at startup (windowed and headless). The theme runs through the LuaJIT FFI bridge after the ImGui context exists, so it can call the `Theme_*` C exports. Override the file with `engine.json` `{ "theme_path": "themes/ember.lua" }`.

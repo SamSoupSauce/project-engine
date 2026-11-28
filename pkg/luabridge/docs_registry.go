@@ -56,12 +56,14 @@ type DocsQueryResult struct {
 }
 
 var engineLifecycleHooksDocs = []DocsHookItem{
-	{Name: "load", Signature: "load(scene)", Description: "Called once when the owning scene initializes or when a script module is loaded via scripts.run/scripts.reload."},
-	{Name: "unload", Signature: "unload(scene)", Description: "Called when the scene unloads or when scripts.unload/scripts.reload unbinds the script."},
-	{Name: "tick", Signature: "tick(self, dtMs)", Description: "Fixed-rate simulation tick invoked every TickIntervalMs (default 16ms) for active spawned objects."},
-	{Name: "event", Signature: "event(name, self, sender, data)", Description: "Invoked when a named event is emitted to the owning GameObject or scene event bus."},
-	{Name: "spawn", Signature: "spawn(self, sender)", Description: "Called when a GameObject is spawned into an active scene."},
-	{Name: "despawn", Signature: "despawn(self, sender, data)", Description: "Called immediately before a GameObject is despawned and destroyed."},
+	{Name: "Load", Signature: "Load(scene)", Description: "Called once when the owning scene initializes or when a script module is loaded via scripts.run/scripts.reload."},
+	{Name: "Unload", Signature: "Unload(scene)", Description: "Called when the scene unloads or when scripts.unload/scripts.reload unbinds the script."},
+	{Name: "Tick", Signature: "Tick(self, dtMs)", Description: "Fixed-rate simulation tick invoked every TickIntervalMs (default 10ms) for active spawned objects. Never dispatches Update."},
+	{Name: "Event", Signature: "Event(name, self, sender, data)", Description: "Invoked when a named event is emitted to the owning GameObject or scene event bus."},
+	{Name: "Spawn", Signature: "Spawn(self, sender)", Description: "Called when a GameObject is spawned into an active scene."},
+	{Name: "Despawn", Signature: "Despawn(self, sender, data)", Description: "Called immediately before a GameObject is despawned and destroyed."},
+	{Name: "Render", Signature: "Render(self, gfx)", Description: "Optional per-frame draw hook; <ScriptName>_Render is preferred when a script name is present."},
+	{Name: "Update", Signature: "Update(sender, hookName, argsTable)", Description: "Generic observer invoked before every hook except Tick; receives the sender, hook name, and extra arguments."},
 }
 
 var builtinSubsystemDocs = map[string]DocsSubsystemItem{
@@ -103,12 +105,13 @@ var builtinSubsystemDocs = map[string]DocsSubsystemItem{
 		Description: "In-engine GameObject & Script lifecycle hooks dispatched across ScriptComponent, module tables, and LuaComponent.",
 		Usage:       "obj:CallHook(hookName, ...) | Component(name, defaults, hookSignatures)",
 		Details: []string{
-			"load(scene): scene or script initialization.",
-			"unload(scene): scene teardown or scripts.unload cleanup.",
-			"tick(self, dtMs): fixed-timestep simulation update (default 16ms).",
-			"event(name, self, sender, data): scene/entity event dispatch.",
-			"spawn(self, sender) & despawn(self, sender, data): entity lifecycle boundaries.",
-			"obj:AddScript(path, [config]) attaches an independent script instance; its optional init(self, entity, config) runs immediately.",
+			"Load(scene): scene or script initialization.",
+			"Unload(scene): scene teardown or scripts.unload cleanup.",
+			"Tick(self, dtMs): fixed-timestep simulation update (default 10ms); never dispatches Update.",
+			"Event(name, self, sender, data): scene/entity event dispatch.",
+			"Spawn(self, sender) & Despawn(self, sender, data): entity lifecycle boundaries.",
+			"Update(sender, hookName, argsTable): generic observer dispatched before every hook except Tick.",
+			"obj:AddScript(path, [config]) attaches an independent script instance; its optional Init(self, entity, config) runs immediately.",
 			"CallHook dispatches fn(self, entity, ...) to every AddScript instance plus registered LuaComponent listeners.",
 		},
 	},

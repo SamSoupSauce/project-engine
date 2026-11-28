@@ -5,7 +5,7 @@ import (
 )
 
 // DefaultTickIntervalMs is the default fixed simulation tick interval in milliseconds.
-const DefaultTickIntervalMs = 16
+const DefaultTickIntervalMs = 10
 
 // BaseScene provides a default Scene implementation with a hierarchical GameObject graph,
 // fixed-rate tick dispatching, entity spawn/despawn management, and an event bus.

@@ -12,12 +12,12 @@ Place auto-loaded custom components in `scripts/components/*.lua` (loaded at sta
 
 ```lua
 -- @data: {"speed":48}
--- @hooks: {"tick":["number"]}
+-- @hooks: {"Tick":["number"]}
 -- @component: Rotator
-Rotator = Component("Rotator", { speed = 48 }, { ["tick"] = { "number" } })
+Rotator = Component("Rotator", { speed = 48 }, { ["Tick"] = { "number" } })
 -- @end-component
 
-function Rotator:tick(dtMs)
+function Rotator:Tick(dtMs)
   local owner = self:GetOwner()
   if owner == nil then return end
   local tr = owner:GetComponent("Transform")
@@ -56,12 +56,13 @@ Commands registered via `shell.register` automatically appear in `help`, `docs`,
 
 ## 3. Lifecycle Hooks
 
-- `load(scene)` — Called on scene init or `scripts.run` / `scripts.reload`
-- `unload(scene)` — Called on scene unload or `scripts.unload`
-- `spawn(self, sender)` — Called when the owning `GameObject` spawns
-- `tick(self, dtMs)` — Fixed-timestep simulation step (default `16` ms)
-- `event(name, self, sender, data)` — Triggered by `obj:Emit(name, data)` or `obj:EmitTo(target, name, data)`
-- `despawn(self, sender, data)` — Called immediately before `Despawn`
+- `Load(scene)` — Called on scene init or `scripts.run` / `scripts.reload`
+- `Unload(scene)` — Called on scene unload or `scripts.unload`
+- `Spawn(self, sender)` — Called when the owning `GameObject` spawns
+- `Tick(self, dtMs)` — Fixed-timestep simulation step (default `10` ms); never dispatches `Update`
+- `Event(name, self, sender, data)` — Triggered by `obj:Emit(name, data)` or `obj:EmitTo(target, name, data)`
+- `Despawn(self, sender, data)` — Called immediately before `Despawn`
+- `Update(sender, hookName, argsTable)` — Generic observer invoked before every hook except `Tick`
 
 ---
 

@@ -21,7 +21,7 @@ func TestScriptNameRenderHookAndRendererLuaAPI(t *testing.T) {
 rendered = 0
 last_viewport = nil
 
-function hero_sprite_render(self, gfx)
+function hero_sprite_Render(self, gfx)
 	rendered = rendered + 1
 	local w, h = gfx:GetViewportSize()
 	last_viewport = string.format("%.0fx%.0f", w, h)
@@ -43,7 +43,7 @@ end
 	bossPath := writeTempLuaScript(t, "generic_boss.lua", `
 boss_calls = 0
 
-function BossOverlay_render(self, gfx)
+function BossOverlay_Render(self, gfx)
 	boss_calls = boss_calls + 1
 	gfx:DrawRect(100, 10, 200, 24, { r = 200, g = 20, b = 20, a = 255 }, 10)
 end
@@ -53,7 +53,7 @@ end
 	minionPath := writeTempLuaScript(t, "minion.lua", `
 calls = 0
 
-function render(self, gfx)
+function Render(self, gfx)
 	calls = calls + 1
 	gfx:DrawRect(calls * 10, 50, 8, 8, 255, 255, 255, 255, 0)
 end
@@ -187,7 +187,7 @@ func TestRenderHookGatingMissingHookGlobalAndErrorHandling(t *testing.T) {
 	// Global <ScriptName>_render function in _G alongside a ScriptComponent without its own render
 	if _, err := bridge.Execute(`
 global_render_count = 0
-function GlobalWidget_render(self, gfx)
+function GlobalWidget_Render(self, gfx)
 	global_render_count = global_render_count + 1
 	gfx:DrawRect(0, 0, gfx.width, 4, 255, 255, 255, 255, 0)
 end
@@ -200,8 +200,8 @@ end
 	// 1. Script without Renderable -> must NOT call render
 	noRendPath := writeTempLuaScript(t, "no_rend.lua", `
 called = 0
-function no_rend_render(self, gfx) called = called + 1 end
-function render(self, gfx) called = called + 1 end
+function no_rend_Render(self, gfx) called = called + 1 end
+function Render(self, gfx) called = called + 1 end
 `)
 	noRendObj := engine.NewGameObject("no_rend", "NoRend")
 	noRendSC, err := bridge.NewScriptComponent(noRendPath)
@@ -238,7 +238,7 @@ function render(self, gfx) called = called + 1 end
 
 	// 4. Script with runtime error in render hook -> caught cleanly
 	errPath := writeTempLuaScript(t, "broken.lua", `
-function broken_render(self, gfx)
+function broken_Render(self, gfx)
 	error("intentional render boom")
 end
 `)
@@ -277,7 +277,7 @@ end
 	if errSC.LastError() == nil || !strings.Contains(errSC.LastError().Error(), "intentional render boom") {
 		t.Errorf("expected captured render error on broken.lua, got %v", errSC.LastError())
 	}
-	if !strings.HasPrefix(recordedErr, "broken_render:") {
-		t.Errorf("expected OnScriptError hook name 'broken_render', got %q", recordedErr)
+	if !strings.HasPrefix(recordedErr, "broken_Render:") {
+		t.Errorf("expected OnScriptError hook name 'broken_Render', got %q", recordedErr)
 	}
 }

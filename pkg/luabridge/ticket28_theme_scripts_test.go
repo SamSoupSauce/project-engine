@@ -10,7 +10,7 @@ func TestTicket28LoadScriptsDirSkipsThemeLua(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "spinner.lua"), []byte(`
 Spinner = Component("Spinner", { phase = 0 }, {})
-function Spinner:tick(dtMs)
+function Spinner:Tick(dtMs)
     self.phase = self.phase + dtMs
 end
 `), 0o644); err != nil {

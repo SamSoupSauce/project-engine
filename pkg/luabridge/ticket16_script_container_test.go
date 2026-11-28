@@ -39,7 +39,7 @@ func TestTicket16AddScriptContainerDispatchAndConfig(t *testing.T) {
 	destructible := writeTicket16Script(t, dir, "destructible.lua", `
 local Destructible = {}
 
-function Destructible:init(entity, config)
+function Destructible:Init(entity, config)
     self.hp = config.hp
     self.initialized = true
     Stats.a_init = 1
@@ -54,7 +54,7 @@ function Destructible:OnBreak(entity, point)
     Stats.a_point = point
 end
 
-function Destructible:tick(dtMs)
+function Destructible:Tick(dtMs)
     Stats.a_ticks = (Stats.a_ticks or 0) + 1
     Stats.a_dt = dtMs
 end
@@ -64,7 +64,7 @@ return Destructible
 	listener := writeTicket16Script(t, dir, "listener.lua", `
 local Listener = {}
 
-function Listener:init(entity, config)
+function Listener:Init(entity, config)
     Stats.b_init = (config ~= nil) and "table" or "nil"
     Stats.b_hp_is_nil = (self.hp == nil)
 end
@@ -73,7 +73,7 @@ function Listener:OnBreak(entity, point)
     Stats.b_count = (Stats.b_count or 0) + 1
 end
 
-function Listener:tick(dtMs)
+function Listener:Tick(dtMs)
     Stats.b_ticks = (Stats.b_ticks or 0) + 1
 end
 

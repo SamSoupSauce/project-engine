@@ -31,39 +31,39 @@ log = {}
 local_ticks = {}
 before_despawn_found = false
 
-function load(scene)
-	table.insert(log, "load:" .. scene:GetName() .. ":" .. tostring(scene:IsLoaded()) .. ":" .. tostring(scene:ObjectCount()))
+function Load(scene)
+	table.insert(log, "Load:" .. scene:GetName() .. ":" .. tostring(scene:IsLoaded()) .. ":" .. tostring(scene:ObjectCount()))
 end
 
-function unload(scene)
-	table.insert(log, "unload:" .. scene:GetName())
+function Unload(scene)
+	table.insert(log, "Unload:" .. scene:GetName())
 end
 
-function spawn(self, sender)
+function Spawn(self, sender)
 	local senderKind = "unknown"
 	if sender == self:GetScene() then
 		senderKind = "scene:" .. sender:GetName()
 	elseif sender ~= nil then
 		senderKind = "go:" .. sender:GetID()
 	end
-	table.insert(log, "spawn:" .. self:GetID() .. ":" .. senderKind)
+	table.insert(log, "Spawn:" .. self:GetID() .. ":" .. senderKind)
 end
 
-function event(name, self, sender, data)
+function Event(name, self, sender, data)
 	local payload = "nil"
 	if data ~= nil then
 		payload = tostring(data.msg) .. "#" .. tostring(data.count)
 	end
-	table.insert(log, "event:" .. name .. ":" .. self:GetID() .. ":" .. sender:GetID() .. ":" .. payload)
+	table.insert(log, "Event:" .. name .. ":" .. self:GetID() .. ":" .. sender:GetID() .. ":" .. payload)
 end
 
-function tick(self, dt)
+function Tick(self, dt)
 	local isInt = (math.floor(dt) == dt)
 	table.insert(local_ticks, dt)
-	table.insert(log, "tick:" .. self:GetID() .. ":" .. tostring(dt) .. ":" .. tostring(isInt))
+	table.insert(log, "Tick:" .. self:GetID() .. ":" .. tostring(dt) .. ":" .. tostring(isInt))
 end
 
-function despawn(self, sender, data)
+function Despawn(self, sender, data)
 	local sc = self:GetScene()
 	before_despawn_found = (sc ~= nil and sc:FindByID(self:GetID()) == self and self:IsActive())
 	local senderID = "nil"
@@ -74,13 +74,13 @@ function despawn(self, sender, data)
 	if data ~= nil then
 		reason = tostring(data.reason)
 	end
-	table.insert(log, "despawn:" .. self:GetID() .. ":" .. senderID .. ":" .. reason)
+	table.insert(log, "Despawn:" .. self:GetID() .. ":" .. senderID .. ":" .. reason)
 end
 `
 	scriptPath := writeTempLuaScript(t, "full_lifecycle.lua", scriptSrc)
 
 	scene := engine.NewBaseScene("MainArena")
-	scene.TickIntervalMs = 16
+	scene.TickIntervalMs = 10
 
 	hero := engine.NewGameObject("hero_1", "Hero")
 	hero.EnsureTransform().SetPosition(engine.NewVector3(1, 2, 3))
@@ -111,7 +111,7 @@ end
 	// Emit with nil data
 	minion.Emit("ping", nil)
 
-	// 4. Simulation steps -> tick(self, dt) with integer ms intervals (32ms -> 2 ticks of 16ms)
+	// 4. Simulation steps -> Tick(self, dt) with integer ms intervals (32ms -> 3 ticks of 10ms)
 	scene.Update(0.032)
 
 	// 5. Despawn minion -> despawn(self, sender, data) fires before removal/cleanup
@@ -141,7 +141,7 @@ end
 	if err != nil {
 		t.Fatalf("failed reading hero log: %v", err)
 	}
-	expectedHero := "load:MainArena:true:1|spawn:hero_1:scene:MainArena|event:battle_cry:hero_1:hero_1:charge#3|event:ping:hero_1:minion_1:nil|tick:hero_1:16:true|tick:hero_1:16:true|tick:hero_1:16:true|unload:MainArena"
+	expectedHero := "Load:MainArena:true:1|Spawn:hero_1:scene:MainArena|Event:battle_cry:hero_1:hero_1:charge#3|Event:ping:hero_1:minion_1:nil|Tick:hero_1:10:true|Tick:hero_1:10:true|Tick:hero_1:10:true|Tick:hero_1:10:true|Unload:MainArena"
 	if out != expectedHero {
 		t.Errorf("hero log mismatch:\n got: %s\nwant: %s", out, expectedHero)
 	}
@@ -150,7 +150,7 @@ end
 	if err != nil {
 		t.Fatalf("failed reading minion log: %v", err)
 	}
-	expectedMinion := "spawn:minion_1:go:hero_1|event:battle_cry:minion_1:hero_1:charge#3|event:ping:minion_1:minion_1:nil|tick:minion_1:16:true|tick:minion_1:16:true|despawn:minion_1:hero_1:expired::found=true"
+	expectedMinion := "Spawn:minion_1:go:hero_1|Event:battle_cry:minion_1:hero_1:charge#3|Event:ping:minion_1:minion_1:nil|Tick:minion_1:10:true|Tick:minion_1:10:true|Tick:minion_1:10:true|Despawn:minion_1:hero_1:expired::found=true"
 	if minionOut != expectedMinion {
 		t.Errorf("minion log mismatch:\n got: %s\nwant: %s", minionOut, expectedMinion)
 	}
@@ -166,13 +166,13 @@ func TestScriptEnvironmentIsolationAndSharedBindings(t *testing.T) {
 counter = 0
 last_pos = nil
 
-function spawn(self, sender)
+function Spawn(self, sender)
 	counter = counter + 1
 	-- Access shared engine binding registered in _G
 	last_pos = get_entity_position(self:GetName())
 end
 
-function tick(self, dt)
+function Tick(self, dt)
 	counter = counter + 10
 end
 `)
@@ -231,14 +231,14 @@ func TestLuaUserdataEmitSpawnDespawnAndQueries(t *testing.T) {
 	emitterScriptPath := writeTempLuaScript(t, "emitter.lua", `
 received = {}
 
-function spawn(self, sender)
+function Spawn(self, sender)
 	local tc = self:AddComponent("Transform", 4, 5, 6)
 	self.active = true
 	-- Emit directly from Lua with payload table
 	self:Emit("lua_hello", { sender_name = self:GetName(), power = 42, tags = {"fire", "aoe"} })
 end
 
-function event(name, self, sender, data)
+function Event(name, self, sender, data)
 	if name == "lua_hello" then
 		local pos = self:GetComponent("Transform"):GetLocation()
 		table.insert(received, string.format("%s:%s->%s:%.0f:%s:%s",
@@ -303,13 +303,13 @@ func TestScriptMissingHooksGracefulNoOp(t *testing.T) {
 	partialPath := writeTempLuaScript(t, "partial.lua", `
 event = "not_a_function"
 ticks = 0
-function tick(self, dt)
+function Tick(self, dt)
 	ticks = ticks + 1
 end
 `)
 
 	scene := engine.NewBaseScene("GracefulScene")
-	scene.TickIntervalMs = 16
+	scene.TickIntervalMs = 10
 
 	objEmpty := engine.NewGameObject("empty_1", "Empty")
 	scEmpty, err := bridge.NewScriptComponent(emptyPath)
@@ -349,7 +349,7 @@ end
 	if err != nil {
 		t.Fatalf("failed reading partial ticks: %v", err)
 	}
-	if ticksOut != "2" {
-		t.Errorf("expected 2 ticks on partial script, got %s", ticksOut)
+	if ticksOut != "3" {
+		t.Errorf("expected 3 ticks on partial script, got %s", ticksOut)
 	}
 }

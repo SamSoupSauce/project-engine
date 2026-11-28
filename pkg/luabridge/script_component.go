@@ -2,6 +2,7 @@ package luabridge
 
 import (
 	"fmt"
+	"log"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -23,6 +24,9 @@ type ScriptComponent struct {
 	loaded      bool
 	lastErr     error
 	mu          sync.RWMutex
+
+	// dispatchingUpdate guards against Update -> hook -> Update recursion.
+	dispatchingUpdate bool
 }
 
 // NewScriptComponent loads and executes the specified Lua script file inside its own
@@ -162,23 +166,30 @@ func (sc *ScriptComponent) LastError() error {
 	return sc.lastErr
 }
 
-// OnLoad invokes the script's optional load(scene) hook.
+// OnLoad invokes the script's optional Load(scene) hook.
 func (sc *ScriptComponent) OnLoad(scene engine.Scene) {
-	sc.callHook("load", func(L *lua.LState, _ *engine.GameObject) []lua.LValue {
+	sc.dispatchUpdate(scene, "Load", func(L *lua.LState) []lua.LValue {
+		return []lua.LValue{sceneArg(L, scene)}
+	})
+	sc.callHook("Load", func(L *lua.LState, _ *engine.GameObject) []lua.LValue {
 		return []lua.LValue{sceneArg(L, scene)}
 	})
 }
 
-// OnUnload invokes the script's optional unload(scene) hook.
+// OnUnload invokes the script's optional Unload(scene) hook.
 func (sc *ScriptComponent) OnUnload(scene engine.Scene) {
-	sc.callHook("unload", func(L *lua.LState, _ *engine.GameObject) []lua.LValue {
+	sc.dispatchUpdate(scene, "Unload", func(L *lua.LState) []lua.LValue {
+		return []lua.LValue{sceneArg(L, scene)}
+	})
+	sc.callHook("Unload", func(L *lua.LState, _ *engine.GameObject) []lua.LValue {
 		return []lua.LValue{sceneArg(L, scene)}
 	})
 }
 
-// OnSpawn invokes the script's optional spawn(self, sender) hook.
+// OnSpawn invokes the script's optional Spawn(self, sender) hook.
 func (sc *ScriptComponent) OnSpawn(sender any) {
-	sc.callHook("spawn", func(L *lua.LState, owner *engine.GameObject) []lua.LValue {
+	sc.dispatchUpdate(sender, "Spawn", nil)
+	sc.callHook("Spawn", func(L *lua.LState, owner *engine.GameObject) []lua.LValue {
 		return []lua.LValue{
 			gameObjectArg(L, owner),
 			senderArg(L, sender),
@@ -186,9 +197,12 @@ func (sc *ScriptComponent) OnSpawn(sender any) {
 	})
 }
 
-// OnEvent invokes the script's optional event(name, self, sender, data) hook.
+// OnEvent invokes the script's optional Event(name, self, sender, data) hook.
 func (sc *ScriptComponent) OnEvent(name string, sender *engine.GameObject, data any) {
-	sc.callHook("event", func(L *lua.LState, owner *engine.GameObject) []lua.LValue {
+	sc.dispatchUpdate(sender, "Event", func(L *lua.LState) []lua.LValue {
+		return []lua.LValue{lua.LString(name), goValueToLua(L, data)}
+	})
+	sc.callHook("Event", func(L *lua.LState, owner *engine.GameObject) []lua.LValue {
 		return []lua.LValue{
 			lua.LString(name),
 			gameObjectArg(L, owner),
@@ -198,9 +212,10 @@ func (sc *ScriptComponent) OnEvent(name string, sender *engine.GameObject, data 
 	})
 }
 
-// OnTick invokes the script's optional tick(self, dt) hook with dt in milliseconds.
+// OnTick invokes the script's optional Tick(self, dt) hook with dt in milliseconds.
+// Tick never dispatches Update.
 func (sc *ScriptComponent) OnTick(dtMs int) {
-	sc.callHook("tick", func(L *lua.LState, owner *engine.GameObject) []lua.LValue {
+	sc.callHook("Tick", func(L *lua.LState, owner *engine.GameObject) []lua.LValue {
 		return []lua.LValue{
 			gameObjectArg(L, owner),
 			lua.LNumber(dtMs),
@@ -208,9 +223,12 @@ func (sc *ScriptComponent) OnTick(dtMs int) {
 	})
 }
 
-// OnDespawn invokes the script's optional despawn(self, sender, data) hook.
+// OnDespawn invokes the script's optional Despawn(self, sender, data) hook.
 func (sc *ScriptComponent) OnDespawn(sender *engine.GameObject, data any) {
-	sc.callHook("despawn", func(L *lua.LState, owner *engine.GameObject) []lua.LValue {
+	sc.dispatchUpdate(sender, "Despawn", func(L *lua.LState) []lua.LValue {
+		return []lua.LValue{goValueToLua(L, data)}
+	})
+	sc.callHook("Despawn", func(L *lua.LState, owner *engine.GameObject) []lua.LValue {
 		return []lua.LValue{
 			gameObjectArg(L, owner),
 			gameObjectArg(L, sender),
@@ -265,22 +283,26 @@ func (sc *ScriptComponent) OnRenderWithScriptName(gfx *engine.Renderer, scriptNa
 		prefix = sc.EffectiveScriptName()
 	}
 
+	sc.dispatchUpdate(owner, "Render", func(L *lua.LState) []lua.LValue {
+		return []lua.LValue{rendererArg(L, gfx)}
+	})
+
 	bridge.stateMu.Lock()
 	defer bridge.stateMu.Unlock()
 
 	L := bridge.L
 	var fn *lua.LFunction
-	hookName := "render"
+	hookName := "Render"
 
 	if prefix != "" {
-		prefixed := prefix + "_render"
+		prefixed := prefix + "_Render"
 		fn = lookupHookWithGlobal(L, env, mod, prefixed)
 		if fn != nil {
 			hookName = prefixed
 		}
 	}
 	if fn == nil {
-		fn = lookupHook(env, mod, "render")
+		fn = lookupHook(env, mod, "Render")
 	}
 	if fn == nil {
 		return
@@ -380,14 +402,82 @@ func (sc *ScriptComponent) callScriptHook(hookName string, extra []lua.LValue) (
 	return true, nil
 }
 
-// callInit invokes the optional init(self, entity, config) hook exactly once per
+// dispatchUpdate invokes Update(sender, hookName, argsTable) before a lifecycle hook.
+// Errors/panics are logged and never block the primary hook; recursion is guarded.
+func (sc *ScriptComponent) dispatchUpdate(sender any, hookName string, build func(*lua.LState) []lua.LValue) {
+	if hookName == "" || hookName == "Tick" || hookName == "Update" {
+		return
+	}
+	sc.mu.Lock()
+	if sc.dispatchingUpdate {
+		sc.mu.Unlock()
+		return
+	}
+	sc.dispatchingUpdate = true
+	sc.mu.Unlock()
+	defer func() {
+		sc.mu.Lock()
+		sc.dispatchingUpdate = false
+		sc.mu.Unlock()
+		if r := recover(); r != nil {
+			log.Printf("luabridge: %s Update(%s) panic: %v", sc.ScriptPath, hookName, r)
+		}
+	}()
+
+	sc.mu.RLock()
+	bridge := sc.Bridge
+	env := sc.env
+	mod := sc.moduleTable
+	loaded := sc.loaded
+	scriptPath := sc.ScriptPath
+	sc.mu.RUnlock()
+	if !loaded || bridge == nil || bridge.L == nil {
+		return
+	}
+
+	bridge.stateMu.Lock()
+	defer bridge.stateMu.Unlock()
+	fn := lookupHook(env, mod, "Update")
+	if fn == nil {
+		return
+	}
+	L := bridge.L
+	var extra []lua.LValue
+	if build != nil {
+		extra = build(L)
+	}
+	argsTable := L.NewTable()
+	for i, v := range extra {
+		argsTable.RawSetInt(i+1, v)
+	}
+	self := lua.LValue(env)
+	if mod != nil {
+		self = mod
+	}
+	callArgs := []lua.LValue{self, senderArg(L, sender), lua.LString(hookName), argsTable}
+	if err := L.CallByParam(lua.P{
+		Fn:      fn,
+		NRet:    0,
+		Protect: true,
+	}, callArgs...); err != nil {
+		log.Printf("luabridge: %s Update(%s) error: %v", scriptPath, hookName, err)
+		sc.setLastError(err)
+		bridge.RecordScriptError(scriptPath, "Update->"+hookName, err)
+	}
+}
+
+// callInit invokes the optional Init(self, entity, config) hook exactly once per
 // AddScript call. Load-time errors are recorded like any other script error.
 func (sc *ScriptComponent) callInit(config *lua.LTable) {
 	cfg := lua.LValue(lua.LNil)
 	if config != nil {
 		cfg = config
 	}
-	_, _ = sc.callScriptHook("init", []lua.LValue{cfg})
+	sc.mu.RLock()
+	owner := sc.Owner
+	sc.mu.RUnlock()
+	sc.dispatchUpdate(owner, "Init", nil)
+	_, _ = sc.callScriptHook("Init", []lua.LValue{cfg})
 }
 
 func (sc *ScriptComponent) setLastError(err error) {

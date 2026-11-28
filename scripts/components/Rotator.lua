@@ -1,11 +1,11 @@
 -- @data: {"speed":48,"bob_amp":0.06,"phase":0}
--- @hooks: {"tick":["number"]}
+-- @hooks: {"Tick":["number"]}
 -- @component: Rotator
-Rotator = Component("Rotator", { speed = 48, bob_amp = 0.06, phase = 0 }, { ["tick"] = { "number" } })
+Rotator = Component("Rotator", { speed = 48, bob_amp = 0.06, phase = 0 }, { ["Tick"] = { "number" } })
 -- @end-component
 
-function Rotator:tick(dtMs)
-  local dt = (dtMs or 16) / 1000.0
+function Rotator:Tick(dtMs)
+  local dt = (dtMs or 10) / 1000.0
   self.phase = (self.phase or 0) + dt * 2.0
   local owner = self:GetOwner()
   if owner == nil then

@@ -3,14 +3,15 @@ package luabridge
 import (
 	"fmt"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 
-	lua "github.com/yuin/gopher-lua"
 	"github.com/SamSoupSauce/project-engine/engine"
+	lua "github.com/yuin/gopher-lua"
 )
 
 const (
@@ -46,13 +47,16 @@ type LuaComponent struct {
 	Def      *LuaComponentDef
 	Fields   *lua.LTable
 	mu       sync.RWMutex
+
+	// dispatchingUpdate guards against Update -> hook -> Update recursion.
+	dispatchingUpdate bool
 }
 
 // HookListener tracks a registered Lua hook listener on a GameObject.
 type HookListener struct {
-	LuaComp  *LuaComponent
+	LuaComp   *LuaComponent
 	Component engine.Component
-	Value    lua.LValue
+	Value     lua.LValue
 }
 
 func (b *LuaBridge) registerComponentFactory() {
@@ -420,20 +424,78 @@ func (lc *LuaComponent) Init(owner *engine.GameObject) {
 		}
 	}
 
+	lc.dispatchUpdate(owner, "Init", nil)
 	lc.callMethod("Init", func(L *lua.LState) []lua.LValue {
 		return []lua.LValue{gameObjectArg(L, owner)}
 	})
 }
 
-// Update advances per-frame Lua logic when the prototype declares Update(self, dt).
-func (lc *LuaComponent) Update(dt float32) {
-	lc.callMethod("Update", func(L *lua.LState) []lua.LValue {
-		return []lua.LValue{lua.LNumber(dt)}
-	})
+// Update satisfies engine.Component. Per-frame Lua logic belongs in Tick(dtMs);
+// Write is the generic hook observer invoked by dispatchUpdate.
+func (lc *LuaComponent) Update(dt float32) {}
+
+// dispatchUpdate invokes Update(sender, hookName, argsTable) before a lifecycle hook.
+// It is re-entrancy guarded and errors/panics never block the primary hook.
+func (lc *LuaComponent) dispatchUpdate(sender any, hookName string, build func(*lua.LState) []lua.LValue) {
+	if hookName == "" || hookName == "Tick" || hookName == "Update" {
+		return
+	}
+	lc.mu.Lock()
+	if lc.dispatchingUpdate {
+		lc.mu.Unlock()
+		return
+	}
+	lc.dispatchingUpdate = true
+	lc.mu.Unlock()
+	defer func() {
+		lc.mu.Lock()
+		lc.dispatchingUpdate = false
+		lc.mu.Unlock()
+		if r := recover(); r != nil {
+			log.Printf("luabridge: %s Update(%s) panic: %v", lc.TypeName, hookName, r)
+		}
+	}()
+
+	bridge := lc.Bridge
+	if bridge == nil || bridge.L == nil {
+		return
+	}
+	bridge.stateMu.Lock()
+	defer bridge.stateMu.Unlock()
+
+	fn := lc.lookupMethodLocked("Update")
+	if fn == nil {
+		return
+	}
+	L := bridge.L
+	var extra []lua.LValue
+	if build != nil {
+		extra = build(L)
+	}
+	argsTable := L.NewTable()
+	for i, v := range extra {
+		argsTable.RawSetInt(i+1, v)
+	}
+	pushLuaComponent(L, lc)
+	selfUD := L.Get(-1)
+	L.Pop(1)
+	callArgs := []lua.LValue{selfUD, senderArg(L, sender), lua.LString(hookName), argsTable}
+	if err := L.CallByParam(lua.P{
+		Fn:      fn,
+		NRet:    0,
+		Protect: true,
+	}, callArgs...); err != nil {
+		log.Printf("luabridge: %s Update(%s) error: %v", lc.TypeName, hookName, err)
+		bridge.recordHookError(lc.TypeName, "Update->"+hookName, err)
+	}
 }
 
 // Destroy invokes optional Lua Destroy(self) and unregisters hook listeners from the owner.
 func (lc *LuaComponent) Destroy() {
+	lc.mu.RLock()
+	destroyOwner := lc.Owner
+	lc.mu.RUnlock()
+	lc.dispatchUpdate(destroyOwner, "Destroy", nil)
 	lc.callMethod("Destroy", nil)
 
 	lc.mu.Lock()
@@ -449,6 +511,9 @@ func (lc *LuaComponent) Destroy() {
 
 // OnLoad invokes optional Lua Load(self, scene).
 func (lc *LuaComponent) OnLoad(scene engine.Scene) {
+	lc.dispatchUpdate(scene, "Load", func(L *lua.LState) []lua.LValue {
+		return []lua.LValue{sceneArg(L, scene)}
+	})
 	lc.callMethod("Load", func(L *lua.LState) []lua.LValue {
 		return []lua.LValue{sceneArg(L, scene)}
 	})
@@ -456,6 +521,9 @@ func (lc *LuaComponent) OnLoad(scene engine.Scene) {
 
 // OnUnload invokes optional Lua Unload(self, scene).
 func (lc *LuaComponent) OnUnload(scene engine.Scene) {
+	lc.dispatchUpdate(scene, "Unload", func(L *lua.LState) []lua.LValue {
+		return []lua.LValue{sceneArg(L, scene)}
+	})
 	lc.callMethod("Unload", func(L *lua.LState) []lua.LValue {
 		return []lua.LValue{sceneArg(L, scene)}
 	})
@@ -463,12 +531,13 @@ func (lc *LuaComponent) OnUnload(scene engine.Scene) {
 
 // OnSpawn invokes optional Lua Spawn(self, sender).
 func (lc *LuaComponent) OnSpawn(sender any) {
+	lc.dispatchUpdate(sender, "Spawn", nil)
 	lc.callMethod("Spawn", func(L *lua.LState) []lua.LValue {
 		return []lua.LValue{senderArg(L, sender)}
 	})
 }
 
-// OnTick invokes optional Lua Tick(self, dtMs).
+// OnTick invokes optional Lua Tick(self, dtMs). Tick never dispatches Update.
 func (lc *LuaComponent) OnTick(dtMs int) {
 	lc.callMethod("Tick", func(L *lua.LState) []lua.LValue {
 		return []lua.LValue{lua.LNumber(dtMs)}
@@ -477,6 +546,9 @@ func (lc *LuaComponent) OnTick(dtMs int) {
 
 // OnDespawn invokes optional Lua Despawn(self, sender, data).
 func (lc *LuaComponent) OnDespawn(sender *engine.GameObject, data any) {
+	lc.dispatchUpdate(sender, "Despawn", func(L *lua.LState) []lua.LValue {
+		return []lua.LValue{goValueToLua(L, data)}
+	})
 	lc.callMethod("Despawn", func(L *lua.LState) []lua.LValue {
 		return []lua.LValue{gameObjectArg(L, sender), goValueToLua(L, data)}
 	})
@@ -484,6 +556,10 @@ func (lc *LuaComponent) OnDespawn(sender *engine.GameObject, data any) {
 
 // OnEvent dispatches matching declared hooks or prototype methods when an event fires on the owner.
 func (lc *LuaComponent) OnEvent(name string, sender *engine.GameObject, data any) {
+	lc.dispatchUpdate(sender, "Event", func(L *lua.LState) []lua.LValue {
+		return []lua.LValue{lua.LString(name), goValueToLua(L, data)}
+	})
+
 	bridge := lc.Bridge
 	def := lc.Def
 	if bridge == nil || bridge.L == nil || def == nil {
@@ -702,6 +778,9 @@ func (b *LuaBridge) callObjectHook(L *lua.LState, obj *engine.GameObject, hookNa
 	invoked := 0
 	for _, listener := range listeners {
 		if lc := listener.LuaComp; lc != nil {
+			lc.dispatchUpdate(obj, hookName, func(L *lua.LState) []lua.LValue {
+				return args
+			})
 			fn := lc.lookupMethodLocked(hookName)
 			if lc.Def != nil {
 				if sig, hasSig := lc.Def.Hooks[hookName]; hasSig {
@@ -754,6 +833,9 @@ func (b *LuaBridge) callObjectHook(L *lua.LState, obj *engine.GameObject, hookNa
 	for _, c := range obj.Components {
 		switch comp := c.(type) {
 		case *ScriptComponent:
+			comp.dispatchUpdate(obj, hookName, func(L *lua.LState) []lua.LValue {
+				return args
+			})
 			handled, err := comp.callScriptHook(hookName, args)
 			if err != nil {
 				return invoked, err
@@ -763,6 +845,9 @@ func (b *LuaBridge) callObjectHook(L *lua.LState, obj *engine.GameObject, hookNa
 			}
 		case *ScriptContainerComponent:
 			for _, sc := range comp.Scripts() {
+				sc.dispatchUpdate(obj, hookName, func(L *lua.LState) []lua.LValue {
+					return args
+				})
 				handled, err := sc.callScriptHook(hookName, args)
 				if err != nil {
 					return invoked, err

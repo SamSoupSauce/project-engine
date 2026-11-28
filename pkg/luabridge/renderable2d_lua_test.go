@@ -25,14 +25,14 @@ func TestLuaRenderable2DMutations(t *testing.T) {
 	crosshairObj.AddComponent(crosshairR2D)
 
 	scriptPath := writeTempLuaScript(t, "hud_controller.lua", `
-function spawn(self, sender)
+function Spawn(self, sender)
 	local r = self:GetRenderable2D()
 	r:SetVisible(false)
 	r:SetColor(0, 255, 128, 200)
 	r:SetUV(0.25, 0.25, 0.5, 0.5)
 end
 
-function event(name, self, sender, data)
+function Event(name, self, sender, data)
 	if name == "toggle_crosshair" then
 		local r = self:GetRenderable2D()
 		r:SetVisible(not r:IsVisible())

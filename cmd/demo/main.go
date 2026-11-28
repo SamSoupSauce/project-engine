@@ -119,7 +119,7 @@ func parseDemoServerFlags(args []string) (demoServerOptions, error) {
 }
 
 // defaultHeadlessTickInterval matches BaseScene's default fixed simulation tick.
-const defaultHeadlessTickInterval = 16 * time.Millisecond
+const defaultHeadlessTickInterval = 10 * time.Millisecond
 
 // runHeadlessLoop drives scene ticks without a GLFW window or OpenGL context.
 // AgentServer commands are drained by the scene's pre-tick hook, so ticking is
