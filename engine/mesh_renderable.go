@@ -66,8 +66,7 @@ uniform float uSpotIntensity[MAX_SPOT_LIGHTS];
 uniform float uSpotRange[MAX_SPOT_LIGHTS];
 uniform vec2 uSpotCone[MAX_SPOT_LIGHTS]; // x = cos(outer), y = cos(inner)
 
-vec3 shade(vec3 N, vec3 V, vec3 L, vec3 lightColor, float intensity, float range, float d) {
-    float attenuation = 1.0 / (1.0 + (d * d) / (range * range));
+vec3 shade(vec3 N, vec3 V, vec3 L, vec3 lightColor, float intensity, float attenuation) {
     float diffuse = max(dot(N, L), 0.0);
     vec3 H = normalize(L + V);
     float shininess = mix(64.0, 8.0, clamp(uRoughness, 0.0, 1.0));
@@ -88,8 +87,14 @@ void main() {
         if (i >= uPointCount) { break; }
         vec3 toLight = uPointPos[i] - vWorldPos;
         float d = length(toLight);
-        if (d > uPointRange[i] || d < 0.0001) { continue; }
-        lit += base * shade(N, V, toLight / d, uPointColor[i], uPointIntensity[i], uPointRange[i], d);
+        if (d < 0.0001) { continue; }
+        float dn = d / uPointRange[i];
+        // Point lights use a soft range window (no cutoff ring) and a near-field
+        // softening term so close surfaces are not blown out relative to mid-range.
+        float fade = 1.0 - smoothstep(0.80, 1.0, dn);
+        float nearSoften = 0.45 * (1.0 - clamp(dn, 0.0, 1.0));
+        float attenuation = fade / (1.0 + dn * dn + nearSoften);
+        lit += base * shade(N, V, toLight / d, uPointColor[i], uPointIntensity[i], attenuation);
     }
 
     for (int i = 0; i < MAX_SPOT_LIGHTS; i++) {
@@ -101,7 +106,10 @@ void main() {
         float cosAngle = dot(-L, normalize(uSpotDir[i]));
         float cone = smoothstep(uSpotCone[i].x, uSpotCone[i].y, cosAngle);
         if (cone <= 0.0) { continue; }
-        lit += base * shade(N, V, L, uSpotColor[i], uSpotIntensity[i] * cone, uSpotRange[i], d);
+        float dn = d / uSpotRange[i];
+        float nearSoften = 0.45 * (1.0 - clamp(dn, 0.0, 1.0));
+        float attenuation = 1.0 / (1.0 + dn * dn + nearSoften);
+        lit += base * shade(N, V, L, uSpotColor[i], uSpotIntensity[i] * cone, attenuation);
     }
 
     FragColor = vec4(lit, 1.0);
