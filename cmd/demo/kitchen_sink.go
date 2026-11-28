@@ -3,9 +3,11 @@ package main
 import (
 	"fmt"
 	"math"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"reflect"
+	"time"
 
 	"github.com/SamSoupSauce/project-engine/engine"
 	"github.com/SamSoupSauce/project-engine/engine/components"
@@ -122,6 +124,10 @@ type KitchenSinkDemoScene struct {
 	pointLightTransform *engine.TransformComponent
 	lightWalkDeg        float32
 
+	lampCatalog *props.LampCatalog
+	procLamps   []*engine.GameObject
+	procLampSeq int
+
 	orbitYawDeg   float32
 	orbitPitchDeg float32
 	orbitDistance float32
@@ -217,6 +223,7 @@ func (s *KitchenSinkDemoScene) spawnModularLamps() {
 		s.warnings = append(s.warnings, fmt.Sprintf("modular lamps disabled: %v", err))
 		return
 	}
+	s.lampCatalog = cat
 	specs := []struct {
 		id, body, shade, bulb string
 		position              engine.Vector3
@@ -239,6 +246,95 @@ func (s *KitchenSinkDemoScene) spawnModularLamps() {
 		}
 		s.propObjects[asm.Root.ID] = asm.Root
 	}
+}
+
+func (s *KitchenSinkDemoScene) SpawnSevenRandomLamps() {
+	if s == nil || s.BaseScene == nil {
+		return
+	}
+
+	// Delete the previous procedural batch only when one exists.
+	if len(s.procLamps) > 0 {
+		for _, obj := range s.procLamps {
+			if obj == nil {
+				continue
+			}
+			if obj.Parent != nil {
+				obj.Parent.RemoveChild(obj)
+			}
+			delete(s.propObjects, obj.ID)
+			obj.Destroy()
+		}
+		s.procLamps = nil
+	}
+
+	cat := s.lampCatalog
+	if cat == nil {
+		loaded, err := props.LoadLampCatalog(s.paths.ResolvePath("assets/lamps/catalog.json"))
+		if err != nil {
+			s.warnings = append(s.warnings, fmt.Sprintf("random lamps disabled: %v", err))
+			return
+		}
+		cat = loaded
+		s.lampCatalog = cat
+	}
+	if len(cat.Bodies) == 0 {
+		return
+	}
+
+	rng := rand.New(rand.NewSource(time.Now().UnixNano() + int64(s.procLampSeq)))
+	for i := 0; i < 7; i++ {
+		body := &cat.Bodies[rng.Intn(len(cat.Bodies))]
+		shadeID := ""
+		if shades := compatibleLampShades(cat, body); len(shades) > 0 {
+			shadeID = shades[rng.Intn(len(shades))].ID
+		}
+		bulbID := ""
+		if bulbs := compatibleLampBulbs(cat, body); len(bulbs) > 0 {
+			bulbID = bulbs[rng.Intn(len(bulbs))].ID
+		}
+		id := fmt.Sprintf("proc_lamp_%d_%d", s.procLampSeq, i)
+		position := engine.NewVector3(
+			-4.2+float32(i)*1.4+float32(rng.Float64()*0.35-0.175),
+			3.0+float32(rng.Float64()*0.45),
+			0.0+float32(rng.Float64()*1.4),
+		)
+		asm, err := cat.Build(body.ID, shadeID, bulbID, props.LampBuildOptions{
+			ID:           id,
+			Position:     position,
+			Scene:        s.BaseScene,
+			World:        s.physicsWorld,
+			AssetRoot:    s.paths.RootDir,
+			ForceDynamic: true,
+		})
+		if err != nil {
+			s.warnings = append(s.warnings, fmt.Sprintf("random lamp %s: %v", id, err))
+			continue
+		}
+		s.procLamps = append(s.procLamps, asm.Root)
+		s.propObjects[asm.Root.ID] = asm.Root
+	}
+	s.procLampSeq++
+}
+
+func compatibleLampShades(cat *props.LampCatalog, body *props.LampBody) []*props.LampPart {
+	var out []*props.LampPart
+	for i := range cat.Shades {
+		if body.AcceptsShade(&cat.Shades[i]) {
+			out = append(out, &cat.Shades[i])
+		}
+	}
+	return out
+}
+
+func compatibleLampBulbs(cat *props.LampCatalog, body *props.LampBody) []*props.LampPart {
+	var out []*props.LampPart
+	for i := range cat.Bulbs {
+		if body.AcceptsBulb(&cat.Bulbs[i]) {
+			out = append(out, &cat.Bulbs[i])
+		}
+	}
+	return out
 }
 
 func (s *KitchenSinkDemoScene) spawnLightingShowcase() {

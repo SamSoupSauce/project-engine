@@ -400,6 +400,10 @@ func runDemo(ctx context.Context, opts demoServerOptions) error {
 				scene.ResetShowcaseProps()
 			}
 
+			if imgui.Button("Spawn 7 Random Lamps") {
+				scene.SpawnSevenRandomLamps()
+			}
+
 			if imgui.Button("Toggle Fullscreen") {
 				glCtx.ToggleFullscreen()
 			}

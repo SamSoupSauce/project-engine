@@ -190,14 +190,15 @@ type LampAssembly struct {
 
 // LampBuildOptions controls where the lamp is placed and which systems receive it.
 type LampBuildOptions struct {
-	ID        string
-	Name      string
-	Position  engine.Vector3
-	Rotation  engine.Vector3
-	Scale     engine.Vector3
-	Scene     interface{ AddObject(*engine.GameObject) }
-	World     *spatial.PhysicsWorld
-	AssetRoot string
+	ID           string
+	Name         string
+	Position     engine.Vector3
+	Rotation     engine.Vector3
+	Scale        engine.Vector3
+	Scene        interface{ AddObject(*engine.GameObject) }
+	World        *spatial.PhysicsWorld
+	AssetRoot    string
+	ForceDynamic bool
 }
 
 // Node converts the lamp catalog into the common modular node structure.
@@ -321,16 +322,17 @@ func (c *LampCatalog) Build(bodyID, shadeID, bulbID string, opts LampBuildOption
 	}
 
 	asm, err := Assemble(c.Node(), ModularBuildOptions{
-		ID:        opts.ID,
-		Name:      opts.Name,
-		Position:  opts.Position,
-		Rotation:  opts.Rotation,
-		Scale:     opts.Scale,
-		Scene:     opts.Scene,
-		World:     opts.World,
-		AssetRoot: opts.AssetRoot,
-		Pins:      pins,
-		SkipNodes: skip,
+		ID:           opts.ID,
+		Name:         opts.Name,
+		Position:     opts.Position,
+		Rotation:     opts.Rotation,
+		Scale:        opts.Scale,
+		Scene:        opts.Scene,
+		World:        opts.World,
+		AssetRoot:    opts.AssetRoot,
+		ForceDynamic: opts.ForceDynamic,
+		Pins:         pins,
+		SkipNodes:    skip,
 	})
 	if err != nil {
 		return nil, err

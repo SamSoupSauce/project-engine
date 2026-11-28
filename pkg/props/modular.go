@@ -192,17 +192,18 @@ func (b *BreakableNodeComponent) Infinite() bool {
 
 // ModularBuildOptions configures one generic assembly.
 type ModularBuildOptions struct {
-	ID        string
-	Name      string
-	Position  engine.Vector3
-	Rotation  engine.Vector3
-	Scale     engine.Vector3
-	Scene     interface{ AddObject(*engine.GameObject) }
-	World     *spatial.PhysicsWorld
-	AssetRoot string
-	Seed      int64
-	Pins      map[string]string
-	SkipNodes map[string]bool
+	ID           string
+	Name         string
+	Position     engine.Vector3
+	Rotation     engine.Vector3
+	Scale        engine.Vector3
+	Scene        interface{ AddObject(*engine.GameObject) }
+	World        *spatial.PhysicsWorld
+	AssetRoot    string
+	Seed         int64
+	Pins         map[string]string
+	SkipNodes    map[string]bool
+	ForceDynamic bool
 }
 
 // ModularAssembly is the result of a generic assembly.
@@ -398,7 +399,11 @@ func buildOptionObject(node *Node, option *GameObjectOption, id string, parent *
 		rb.Material = option.Material
 		rb.ShapeName = "convex_hull"
 		if option.Static {
-			rb.BodyType = engine.BodyStatic
+			if opts.ForceDynamic {
+				rb.BodyType = engine.BodyDynamic
+			} else {
+				rb.BodyType = engine.BodyStatic
+			}
 		}
 		obj.AddComponent(rb)
 	}
