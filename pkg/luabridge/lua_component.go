@@ -747,6 +747,32 @@ func (b *LuaBridge) callObjectHook(L *lua.LState, obj *engine.GameObject, hookNa
 			}
 		}
 	}
+
+	// Scripts attached through GameObject:AddScript live in a ScriptContainerComponent
+	// (or directly as ScriptComponent instances added from Go). Dispatch the hook to
+	// each one using fn(self, entity, ...args).
+	for _, c := range obj.Components {
+		switch comp := c.(type) {
+		case *ScriptComponent:
+			handled, err := comp.callScriptHook(hookName, args)
+			if err != nil {
+				return invoked, err
+			}
+			if handled {
+				invoked++
+			}
+		case *ScriptContainerComponent:
+			for _, sc := range comp.Scripts() {
+				handled, err := sc.callScriptHook(hookName, args)
+				if err != nil {
+					return invoked, err
+				}
+				if handled {
+					invoked++
+				}
+			}
+		}
+	}
 	return invoked, nil
 }
 

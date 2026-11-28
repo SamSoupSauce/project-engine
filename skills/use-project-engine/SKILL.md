@@ -191,5 +191,18 @@ Lua API: `tilemap.list/load/reload/current/info/layers/tiles/tile_at/world_to_gr
 Shell: `tilemaps`, `tilemap.load`, `tilemap.reload`, `tilemap.info`, `tilemap.layers`, `tilemap.tiles`.
 Config: `engine.json` `tilemap_path`, or CLI `--tilemap <path>`; default `assets/maps/kitchen_sink.tmx`.
 
+## 4c. Script Instances: AddScript (Ticket 0016)
+An entity can host any number of independent Lua scripts. Each `AddScript` call loads the chunk into its own environment table, so script state is isolated per instance.
+
+```lua
+-- Via engine.console_exec (shell Lua) or any loaded script.
+local crate = pick("crate")
+local script = crate:AddScript("scripts/props/destructible.lua", { hp = 50 })
+-- init(self, entity, config) runs immediately when defined; returns a ScriptComponent.
+
+crate:CallHook("OnBreak", "hit_point")  -- dispatches fn(self, entity, ...) to every script, returns count
+```
+Paths resolve as given, then relative to the workspace `scripts/` directory; `.lua` may be omitted. Lifecycle hooks (`load`, `tick`, `event`, `spawn`, `despawn`, `render`) are forwarded to every script instance.
+
 ## 5. Reference Examples
 See [examples/](examples/) for ready-to-run shell scripts (`ping.sh`, `query_docs.sh`, `query_prefabs_and_components.sh`, `spawn_prefab.sh`, `console_exec.sh`, `run_script_and_refresh_docs.sh`, `capture_frame.sh`, `ws_stream.sh`).

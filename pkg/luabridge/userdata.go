@@ -5,9 +5,9 @@ import (
 	"reflect"
 	"strings"
 
-	lua "github.com/yuin/gopher-lua"
 	"github.com/SamSoupSauce/project-engine/engine"
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
+	lua "github.com/yuin/gopher-lua"
 )
 
 const (
@@ -463,6 +463,37 @@ func gameObjectMethods(b *LuaBridge) map[string]lua.LGFunction {
 			r2d := engine.NewRenderable2D(texID, w, h)
 			obj.AddComponent(r2d)
 			pushRenderable2D(L, r2d)
+			return 1
+		},
+		"AddScript": func(L *lua.LState) int {
+			obj := checkGameObject(L, 1)
+			path := L.CheckString(2)
+			var config *lua.LTable
+			if L.GetTop() >= 3 {
+				switch v := L.Get(3).(type) {
+				case *lua.LTable:
+					config = v
+				case *lua.LNilType:
+				default:
+					L.ArgError(3, "script config must be a table")
+					return 0
+				}
+			}
+			if b == nil {
+				L.RaiseError("luabridge: AddScript requires a LuaBridge")
+				return 0
+			}
+			container := b.ensureScriptContainer(obj)
+			if container == nil {
+				L.RaiseError("luabridge: could not create script container")
+				return 0
+			}
+			sc, err := container.AddScript(path, config)
+			if err != nil {
+				L.RaiseError("%s", err.Error())
+				return 0
+			}
+			pushScriptComponent(L, sc)
 			return 1
 		},
 	}

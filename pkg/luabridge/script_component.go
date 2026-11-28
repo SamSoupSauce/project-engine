@@ -6,8 +6,8 @@ import (
 	"strings"
 	"sync"
 
-	lua "github.com/yuin/gopher-lua"
 	"github.com/SamSoupSauce/project-engine/engine"
+	lua "github.com/yuin/gopher-lua"
 )
 
 // ScriptComponent binds a Lua script file to an engine.GameObject with an isolated
@@ -332,6 +332,62 @@ func (sc *ScriptComponent) callHook(hookName string, buildArgs func(L *lua.LStat
 		sc.setLastError(err)
 		bridge.RecordScriptError(scriptPath, hookName, err)
 	}
+}
+
+// callScriptHook invokes a script hook with the ticket-0016 script convention:
+// fn(self, entity, extra...), where self is the module table (or the isolated
+// environment when the chunk returns no table) and entity is the owning GameObject.
+// It reports whether a matching hook existed and any execution error.
+func (sc *ScriptComponent) callScriptHook(hookName string, extra []lua.LValue) (bool, error) {
+	sc.mu.RLock()
+	bridge := sc.Bridge
+	owner := sc.Owner
+	env := sc.env
+	mod := sc.moduleTable
+	loaded := sc.loaded
+	scriptPath := sc.ScriptPath
+	sc.mu.RUnlock()
+
+	if !loaded || bridge == nil || bridge.L == nil {
+		return false, nil
+	}
+
+	bridge.stateMu.Lock()
+	defer bridge.stateMu.Unlock()
+
+	fn := lookupHook(env, mod, hookName)
+	if fn == nil {
+		return false, nil
+	}
+
+	self := lua.LValue(env)
+	if mod != nil {
+		self = mod
+	}
+	L := bridge.L
+	args := make([]lua.LValue, 0, 2+len(extra))
+	args = append(args, self, gameObjectArg(L, owner))
+	args = append(args, extra...)
+	if err := L.CallByParam(lua.P{
+		Fn:      fn,
+		NRet:    0,
+		Protect: true,
+	}, args...); err != nil {
+		sc.setLastError(err)
+		bridge.RecordScriptError(scriptPath, hookName, err)
+		return true, err
+	}
+	return true, nil
+}
+
+// callInit invokes the optional init(self, entity, config) hook exactly once per
+// AddScript call. Load-time errors are recorded like any other script error.
+func (sc *ScriptComponent) callInit(config *lua.LTable) {
+	cfg := lua.LValue(lua.LNil)
+	if config != nil {
+		cfg = config
+	}
+	_, _ = sc.callScriptHook("init", []lua.LValue{cfg})
 }
 
 func (sc *ScriptComponent) setLastError(err error) {

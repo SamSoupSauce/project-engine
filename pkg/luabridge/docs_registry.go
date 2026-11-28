@@ -108,6 +108,8 @@ var builtinSubsystemDocs = map[string]DocsSubsystemItem{
 			"tick(self, dtMs): fixed-timestep simulation update (default 16ms).",
 			"event(name, self, sender, data): scene/entity event dispatch.",
 			"spawn(self, sender) & despawn(self, sender, data): entity lifecycle boundaries.",
+			"obj:AddScript(path, [config]) attaches an independent script instance; its optional init(self, entity, config) runs immediately.",
+			"CallHook dispatches fn(self, entity, ...) to every AddScript instance plus registered LuaComponent listeners.",
 		},
 	},
 	"components": {
