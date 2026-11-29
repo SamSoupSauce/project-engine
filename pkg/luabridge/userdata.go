@@ -8,6 +8,7 @@ import (
 	"github.com/SamSoupSauce/project-engine/engine"
 	"github.com/SamSoupSauce/project-engine/engine/components"
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
+	"github.com/SamSoupSauce/project-engine/pkg/props"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -369,6 +370,24 @@ func gameObjectMethods(b *LuaBridge) map[string]lua.LGFunction {
 				mc := components.NewMaterialComponent(matID, nil)
 				obj.AddComponent(mc)
 				pushMaterialComponent(L, mc)
+				return 1
+			case "Drawer":
+				axis := engine.NewVector3(
+					float32(L.OptNumber(3, 0)),
+					float32(L.OptNumber(4, 0)),
+					float32(L.OptNumber(5, 1)),
+				)
+				maxTravel := float32(L.OptNumber(6, 0.35))
+				openSpeed := float32(L.OptNumber(7, 1.2))
+				closeSpeed := float32(L.OptNumber(8, 1.5))
+				d := props.NewDrawerComponent(axis, maxTravel, openSpeed, closeSpeed)
+				obj.AddComponent(d)
+				pushDrawerComponent(L, d)
+				return 1
+			case "LODContainerGater":
+				g := props.NewLODContainerGater(float32(L.OptNumber(3, 1.0)))
+				obj.AddComponent(g)
+				pushContainerGater(L, g)
 				return 1
 			default:
 				if b != nil {

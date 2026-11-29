@@ -318,8 +318,21 @@ func (go_ *GameObject) DispatchEvent(name string, sender *GameObject, data any) 
 	})
 }
 
-// DispatchTick triggers OnTick(dtMs) on all attached ScriptLifecycle components.
+// DispatchTick triggers FixedTick(dtMs) on capable components and OnTick(dtMs)
+// on all attached ScriptLifecycle components.
 func (go_ *GameObject) DispatchTick(dtMs int) {
+	go_.mu.RLock()
+	targets := make([]FixedTickComponent, 0, len(go_.Components))
+	for _, c := range go_.Components {
+		if ft, ok := c.(FixedTickComponent); ok {
+			targets = append(targets, ft)
+		}
+	}
+	go_.mu.RUnlock()
+	for _, ft := range targets {
+		ft.FixedTick(dtMs)
+	}
+
 	go_.forEachScript(func(s ScriptLifecycle) {
 		s.OnTick(dtMs)
 	})

@@ -22,6 +22,7 @@ import (
 	"github.com/SamSoupSauce/project-engine/pkg/luabridge"
 	"github.com/SamSoupSauce/project-engine/pkg/materials"
 	lifecycle "github.com/SamSoupSauce/project-engine/pkg/physics"
+	"github.com/SamSoupSauce/project-engine/pkg/props"
 	"github.com/go-gl/glfw/v3.3/glfw"
 )
 
@@ -224,6 +225,7 @@ func runDemo(ctx context.Context, opts demoServerOptions) error {
 	bridge := luabridge.NewLuaBridge()
 	defer bridge.Close()
 	bridge.SetWorkspacePaths(paths)
+	bridge.BindScene(scene.BaseScene)
 	if opts.TileMap != "" {
 		paths.TileMapPath = opts.TileMap
 		bridge.SetWorkspacePaths(paths)
@@ -251,6 +253,23 @@ func runDemo(ctx context.Context, opts demoServerOptions) error {
 		bridge.SetLifecycleWorker(lifecycleWorker)
 		luabridge.SetActiveLifecycleWorker(lifecycleWorker)
 		defer luabridge.SetActiveLifecycleWorker(nil)
+
+		bridge.PrefabEditor().SetPhysicsWorld(scene.physicsWorld)
+		spawnPos := engine.NewVector3(1.8, 0, -0.6)
+		if sideTable, spawnErr := bridge.PrefabEditor().SpawnPrefabObject("furniture/side_table_01", luabridge.PrefabSpawnOptions{
+			ID:       "side_table_demo",
+			Position: &spawnPos,
+			AutoAdd:  true,
+		}); spawnErr != nil {
+			log.Printf("side table prefab: %v", spawnErr)
+		} else {
+			gaterType := reflect.TypeOf((*props.LODContainerGater)(nil))
+			for _, child := range sideTable.Children {
+				if g, ok := child.GetComponent(gaterType).(*props.LODContainerGater); ok && g != nil {
+					g.SetWorker(lifecycleWorker)
+				}
+			}
+		}
 
 		var registerPropsOnce sync.Once
 		scene.AddPreTickHook(func(int) {
@@ -362,6 +381,8 @@ func runDemo(ctx context.Context, opts demoServerOptions) error {
 				} else {
 					glCtx.LockCursor()
 				}
+			case glfw.KeyE:
+				handleDrawerInteract(scene)
 			case glfw.KeyGraveAccent:
 				console.Toggle()
 				if console.IsOpen && glCtx.CursorLocked {
@@ -518,11 +539,64 @@ func runDemo(ctx context.Context, opts demoServerOptions) error {
 	return nil
 }
 
+func handleDrawerInteract(scene *KitchenSinkDemoScene) {
+	if scene == nil || scene.physicsWorld == nil {
+		return
+	}
+	cam := scene.Camera
+	dir := engine.NewVector3(cam.Target.X-cam.Position.X, cam.Target.Y-cam.Position.Y, cam.Target.Z-cam.Position.Z)
+	length := float32(math.Sqrt(float64(dir.X*dir.X + dir.Y*dir.Y + dir.Z*dir.Z)))
+	if length < 1e-6 {
+		return
+	}
+	dir = engine.NewVector3(dir.X/length, dir.Y/length, dir.Z/length)
+	hit := scene.physicsWorld.Raycast(engine.Ray{Position: cam.Position, Direction: dir}, 5.0)
+	if !hit.Hit {
+		return
+	}
+	obj := findSceneObjectByBodyID(scene.Root, hit.BodyID)
+	if drawer := findDrawerComponent(obj); drawer != nil {
+		drawer.Toggle()
+	}
+}
+
+func findSceneObjectByBodyID(obj *engine.GameObject, bodyID string) *engine.GameObject {
+	if obj == nil {
+		return nil
+	}
+	for _, c := range obj.Components {
+		if rb, ok := c.(*spatial.RigidBody); ok && rb != nil {
+			if rb.ID == bodyID || fmt.Sprintf("%d", rb.BodyID) == bodyID {
+				return obj
+			}
+		}
+	}
+	for _, child := range obj.Children {
+		if found := findSceneObjectByBodyID(child, bodyID); found != nil {
+			return found
+		}
+	}
+	return nil
+}
+
+func findDrawerComponent(obj *engine.GameObject) *props.DrawerComponent {
+	if obj == nil {
+		return nil
+	}
+	if c, ok := obj.GetComponent(reflect.TypeOf((*props.DrawerComponent)(nil))).(*props.DrawerComponent); ok && c != nil {
+		return c
+	}
+	for _, child := range obj.Children {
+		if found := findDrawerComponent(child); found != nil {
+			return found
+		}
+	}
+	return nil
+}
+
 func degToRad(deg float32) float32 {
 	return deg * math.Pi / 180.0
 }
-
-// Column-major 4x4 matrix utilities matching OpenGL uniform layout.
 
 func mat4Mul(a, b [16]float32) [16]float32 {
 	var out [16]float32

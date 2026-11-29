@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"github.com/SamSoupSauce/project-engine/engine"
 	"github.com/SamSoupSauce/project-engine/engine/components"
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
+	"github.com/SamSoupSauce/project-engine/pkg/props"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -34,6 +36,7 @@ type PrefabSpawnOptions struct {
 type PrefabService struct {
 	Bridge     *LuaBridge
 	PrefabsDir string
+	World      *spatial.PhysicsWorld
 
 	mu        sync.RWMutex
 	open      bool
@@ -48,6 +51,25 @@ func NewPrefabService(bridge *LuaBridge) *PrefabService {
 		Bridge:     bridge,
 		PrefabsDir: defaultPrefabsDir,
 	}
+}
+
+// SetPhysicsWorld gives spawned prefabs the ambient world needed to build rigid bodies.
+func (s *PrefabService) SetPhysicsWorld(world *spatial.PhysicsWorld) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.World = world
+	s.mu.Unlock()
+}
+
+func (s *PrefabService) physicsWorld() *spatial.PhysicsWorld {
+	if s == nil {
+		return nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.World
 }
 
 // PrefabEditor returns the LuaBridge's PrefabService for attaching to engine.ImGuiOverlay.
@@ -448,7 +470,29 @@ func (s *PrefabService) SpawnPrefabObject(target string, opts PrefabSpawnOptions
 	if err != nil {
 		return nil, err
 	}
-	return s.instantiateSpecRecursive(spec, opts, true)
+	obj, err := s.instantiateSpecRecursive(spec, opts, true)
+	if err != nil {
+		return nil, err
+	}
+	syncPrefabBodiesToWorld(obj)
+	return obj, nil
+}
+
+// syncPrefabBodiesToWorld pushes the final hierarchy transform into attached Jolt
+// bodies after the full tree and spawn position are assembled.
+func syncPrefabBodiesToWorld(obj *engine.GameObject) {
+	if obj == nil {
+		return
+	}
+	if comp := obj.GetComponent(reflect.TypeOf((*spatial.RigidBody)(nil))); comp != nil {
+		if rb, ok := comp.(*spatial.RigidBody); ok && rb != nil && rb.BodyID != spatial.InvalidBodyID {
+			wt := obj.GetWorldTransform()
+			rb.SetBodyTransform(wt.Position, wt.Rotation)
+		}
+	}
+	for _, child := range obj.Children {
+		syncPrefabBodiesToWorld(child)
+	}
 }
 
 func (s *PrefabService) instantiateSpecRecursive(spec engine.PrefabSpec, opts PrefabSpawnOptions, isRoot bool) (*engine.GameObject, error) {
@@ -564,6 +608,47 @@ func (s *PrefabService) attachComponentFromSpec(obj *engine.GameObject, spec eng
 		}
 		return nil
 
+	case "RigidBody":
+		if obj.GetTransformComponent() == nil {
+			obj.AddComponent(engine.NewTransformComponent())
+		}
+		bodyType := engine.PhysicsBodyType(int(detailFloatDefault(details, "body_type", float64(engine.BodyDynamic))))
+		rb := spatial.NewRigidBody(obj.ID+"_rb", s.physicsWorld(), bodyType, spatial.BoxShapeDesc(0.25, 0.25, 0.25))
+		if m, ok := detailFloat(details, "mass"); ok {
+			rb.Mass = float32(m)
+		}
+		if f, ok := detailFloat(details, "friction"); ok {
+			rb.Friction = float32(f)
+		}
+		if r, ok := detailFloat(details, "restitution"); ok {
+			rb.Restitution = float32(r)
+		}
+		obj.AddComponent(rb)
+		return nil
+
+	case "Drawer":
+		axis, _ := detailVec3(details, "slide_axis")
+		d := props.NewDrawerComponent(axis,
+			float32(detailFloatDefault(details, "max_travel", 0.35)),
+			float32(detailFloatDefault(details, "open_speed", 1.2)),
+			float32(detailFloatDefault(details, "close_speed", 1.5)),
+		)
+		if v, ok := detailFloat(details, "current_ext"); ok {
+			d.CurrentExt = float32(v)
+		}
+		if v, ok := detailBool(details, "locked"); ok {
+			d.Locked = v
+		}
+		d.OpenSound = detailString(details, "open_sound")
+		d.CloseSound = detailString(details, "close_sound")
+		obj.AddComponent(d)
+		return nil
+
+	case "LODContainerGater":
+		g := props.NewLODContainerGater(float32(detailFloatDefault(details, "wake_radius", 1.0)))
+		obj.AddComponent(g)
+		return nil
+
 	case "Mesh":
 		path := detailString(details, "file_path")
 		if s.Bridge != nil {
@@ -640,6 +725,17 @@ func (s *PrefabService) attachComponentFromSpec(obj *engine.GameObject, spec eng
 		ic := spatial.NewInteractiveComponent(disp, false)
 		if en, ok := detailBool(details, "enabled"); ok {
 			ic.Enabled = en
+		}
+		if hook := detailString(details, "lua_hook"); hook != "" {
+			verb := spatial.VerbToggleState
+			if v, ok := detailFloat(details, "default_verb"); ok {
+				verb = spatial.VerbID(int(v))
+			}
+			label := detailString(details, "verb_label")
+			if label == "" {
+				label = "Interact"
+			}
+			ic.SetDefaultVerb(verb, label, hook)
 		}
 		obj.AddComponent(ic)
 		return nil

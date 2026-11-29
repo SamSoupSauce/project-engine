@@ -8,6 +8,7 @@ import (
 	"github.com/SamSoupSauce/project-engine/engine"
 	"github.com/SamSoupSauce/project-engine/engine/components"
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
+	"github.com/SamSoupSauce/project-engine/pkg/props"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -21,6 +22,8 @@ const (
 	luaPointLightTypeName      = "PointLight"
 	luaSpotLightTypeName       = "SpotLight"
 	luaMaterialTypeName        = "Material"
+	luaDrawerTypeName          = "Drawer"
+	luaGaterTypeName           = "LODContainerGater"
 )
 
 // ComponentClass represents a Lua component class constant (e.g., Mesh, Transform, or custom Lua Component).
@@ -41,6 +44,7 @@ func (b *LuaBridge) registerComponentTypes() {
 	b.registerScriptComponentType()
 	b.registerLightComponentTypes()
 	b.registerMaterialComponentType()
+	b.registerDrawerComponentTypes()
 }
 
 func (b *LuaBridge) registerComponentClassGlobals() {
@@ -178,6 +182,8 @@ func (b *LuaBridge) registerComponentClassGlobals() {
 		{[]string{"PointLight", "PointLightComponent"}, "PointLight", "*components.PointLightComponent"},
 		{[]string{"SpotLight", "SpotLightComponent"}, "SpotLight", "*components.SpotLightComponent"},
 		{[]string{"Material", "MaterialComponent"}, "Material", "*components.MaterialComponent"},
+		{[]string{"Drawer", "DrawerComponent"}, "Drawer", "*props.DrawerComponent"},
+		{[]string{"LODContainerGater", "ContainerGater"}, "LODContainerGater", "*props.LODContainerGater"},
 	}
 
 	for _, def := range classDefs {
@@ -214,6 +220,8 @@ func (b *LuaBridge) wrapBuiltinComponentMetatables() {
 		luaPointLightTypeName:      "PointLight",
 		luaSpotLightTypeName:       "SpotLight",
 		luaMaterialTypeName:        "Material",
+		luaDrawerTypeName:          "Drawer",
+		luaGaterTypeName:           "LODContainerGater",
 	}
 
 	for mtName, canonName := range metatableToCanon {
@@ -780,6 +788,10 @@ func resolveComponentAlias(name string) string {
 		return "SpotLight"
 	case "material", "materialcomponent", "*components.materialcomponent":
 		return "Material"
+	case "drawer", "drawercomponent", "*props.drawercomponent":
+		return "Drawer"
+	case "lodcontainergater", "containergater", "lod_gater", "*props.lodcontainergater":
+		return "LODContainerGater"
 	default:
 		return strings.TrimSpace(name)
 	}
@@ -813,6 +825,10 @@ func componentReflectType(name string) reflect.Type {
 		return reflect.TypeOf((*components.SpotLightComponent)(nil))
 	case "Material":
 		return reflect.TypeOf((*components.MaterialComponent)(nil))
+	case "Drawer":
+		return reflect.TypeOf((*props.DrawerComponent)(nil))
+	case "LODContainerGater":
+		return reflect.TypeOf((*props.LODContainerGater)(nil))
 	default:
 		return nil
 	}
@@ -846,6 +862,10 @@ func componentCanonicalName(comp engine.Component) string {
 		return "SpotLight"
 	case *components.MaterialComponent:
 		return "Material"
+	case *props.DrawerComponent:
+		return "Drawer"
+	case *props.LODContainerGater:
+		return "LODContainerGater"
 	case *LuaComponent:
 		return c.TypeName
 	default:
@@ -890,6 +910,12 @@ func pushEngineComponent(L *lua.LState, comp engine.Component) bool {
 		return true
 	case *components.MaterialComponent:
 		pushMaterialComponent(L, c)
+		return true
+	case *props.DrawerComponent:
+		pushDrawerComponent(L, c)
+		return true
+	case *props.LODContainerGater:
+		pushContainerGater(L, c)
 		return true
 	case *LuaComponent:
 		pushLuaComponent(L, c)

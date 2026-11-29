@@ -487,7 +487,7 @@ func (b *LuaBridge) FormatHelp(topic string) string {
 	sort.Strings(cmds)
 	sort.Strings(customNames)
 
-	classList := "Transform, Mesh, MeshRenderable, Renderable, Renderable2D, RigidBody, CharacterController, InteractiveComponent, FractureComponent, ScriptComponent"
+	classList := "Transform, Mesh, MeshRenderable, Renderable, Renderable2D, RigidBody, CharacterController, InteractiveComponent, FractureComponent, ScriptComponent, Drawer, LODContainerGater"
 	if len(customNames) > 0 {
 		classList += ", " + strings.Join(customNames, ", ")
 	}

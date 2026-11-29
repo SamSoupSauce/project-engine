@@ -9,3 +9,10 @@ type Component interface {
 	// Destroy is called when the component or owner is being decommissioned.
 	Destroy()
 }
+
+// FixedTickComponent is an optional component capability for simulation work
+// that must run on the engine's fixed tick (currently 10ms) instead of the
+// render frame. GameObject.DispatchTick invokes it before script Tick hooks.
+type FixedTickComponent interface {
+	FixedTick(dtMs int)
+}

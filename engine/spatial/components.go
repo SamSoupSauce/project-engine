@@ -164,8 +164,11 @@ func (rb *RigidBody) AttachToWorld(world *PhysicsWorld) {
 	rotDeg := rb.initialRot
 	if rb.Owner != nil {
 		if tc := rb.Owner.GetTransformComponent(); tc != nil {
-			pos = tc.GetPosition()
-			rotDeg = tc.GetRotation()
+			// Child bodies live at their world transform in Jolt; local transforms
+			// remain the hierarchy's source of truth.
+			wt := rb.Owner.GetWorldTransform()
+			pos = wt.Position
+			rotDeg = wt.Rotation
 		}
 	}
 
@@ -414,6 +417,23 @@ func (rb *RigidBody) SetRotation(rot engine.Vector3) {
 	}
 	jq := eulerDegToJoltQuat(rot)
 	C.JPH_BodyInterface_SetRotation(iface, C.JPH_BodyID(rb.BodyID), &jq, C.JPH_Activation_Activate)
+}
+
+// SetBodyTransform writes a world transform directly into Jolt without touching
+// the owner's local Transform. Use for animation-driven kinematic bodies.
+func (rb *RigidBody) SetBodyTransform(pos, rot engine.Vector3) {
+	if rb.World == nil || rb.BodyID == InvalidBodyID {
+		return
+	}
+	rb.World.mu.Lock()
+	iface := rb.World.bodyIface
+	rb.World.mu.Unlock()
+	if iface == nil {
+		return
+	}
+	jp := C.JPH_RVec3{x: C.float(pos.X), y: C.float(pos.Y), z: C.float(pos.Z)}
+	jq := eulerDegToJoltQuat(rot)
+	C.JPH_BodyInterface_SetPositionAndRotation(iface, C.JPH_BodyID(rb.BodyID), &jp, &jq, C.JPH_Activation_Activate)
 }
 
 // GetVelocity returns the linear velocity of the body.

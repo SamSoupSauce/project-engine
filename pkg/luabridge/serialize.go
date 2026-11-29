@@ -10,6 +10,7 @@ import (
 	"github.com/SamSoupSauce/project-engine/engine"
 	"github.com/SamSoupSauce/project-engine/engine/components"
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
+	"github.com/SamSoupSauce/project-engine/pkg/props"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -155,6 +156,23 @@ func buildComponentSummaryJSON(c engine.Component) componentSummaryJSON {
 			details["restitution"] = typed.Material.Physics.Restitution
 		}
 		summary.Details = details
+	case *props.DrawerComponent:
+		summary.Details = map[string]any{
+			"slide_axis":  vec3JSON{X: typed.SlideAxis.X, Y: typed.SlideAxis.Y, Z: typed.SlideAxis.Z},
+			"max_travel":  typed.MaxTravel,
+			"open_speed":  typed.OpenSpeed,
+			"close_speed": typed.CloseSpeed,
+			"current_ext": typed.CurrentExt,
+			"state":       uint8(typed.State),
+			"locked":      typed.Locked,
+			"open_sound":  typed.OpenSound,
+			"close_sound": typed.CloseSound,
+		}
+	case *props.LODContainerGater:
+		summary.Details = map[string]any{
+			"wake_radius": typed.WakeRadius,
+			"contents":    len(typed.Contents),
+		}
 	case *LuaComponent:
 		if typed.Fields != nil {
 			details := make(map[string]any)

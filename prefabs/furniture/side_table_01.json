@@ -1,0 +1,234 @@
+{
+  "id": "side_table_01",
+  "name": "Modern Side Table",
+  "active": true,
+  "components": [
+    {
+      "name": "Transform",
+      "type": "*engine.TransformComponent",
+      "details": {
+        "position": { "x": 0, "y": 0, "z": 0 },
+        "rotation": { "x": 0, "y": 0, "z": 0 },
+        "scale": { "x": 1, "y": 1, "z": 1 }
+      }
+    },
+    {
+      "name": "Mesh",
+      "type": "*engine.MeshComponent",
+      "details": {
+        "file_path": "assets/models/furniture/side_table_frame.gltf"
+      }
+    },
+    {
+      "name": "MeshRenderable",
+      "type": "*engine.MeshRenderable",
+      "details": {
+        "visible": true,
+        "wireframe": false
+      }
+    },
+    {
+      "name": "Material",
+      "type": "*components.MaterialComponent",
+      "details": {
+        "material_id": "wood"
+      }
+    },
+    {
+      "name": "RigidBody",
+      "type": "*spatial.RigidBody",
+      "details": {
+        "body_type": 0,
+        "mass": 0,
+        "friction": 0.7,
+        "restitution": 0.05
+      }
+    },
+    {
+      "name": "InteractiveComponent",
+      "type": "*spatial.InteractiveComponent",
+      "details": {
+        "display_name": "Modern Side Table",
+        "enabled": true,
+        "lua_hook": "OnSideTableInteract",
+        "verb_label": "Interact"
+      }
+    }
+  ],
+  "children": [
+    {
+      "id": "drawer_top",
+      "name": "Top Drawer",
+      "active": true,
+      "components": [
+        {
+          "name": "Transform",
+          "type": "*engine.TransformComponent",
+          "details": {
+            "position": { "x": 0, "y": 0.60, "z": 0.02 },
+            "rotation": { "x": 0, "y": 0, "z": 0 },
+            "scale": { "x": 1, "y": 1, "z": 1 }
+          }
+        },
+        {
+          "name": "Mesh",
+          "type": "*engine.MeshComponent",
+          "details": {
+            "file_path": "assets/models/furniture/side_table_drawer.gltf"
+          }
+        },
+        {
+          "name": "MeshRenderable",
+          "type": "*engine.MeshRenderable",
+          "details": {
+            "visible": true,
+            "wireframe": false
+          }
+        },
+        {
+          "name": "Material",
+          "type": "*components.MaterialComponent",
+          "details": {
+            "material_id": "wood"
+          }
+        },
+        {
+          "name": "RigidBody",
+          "type": "*spatial.RigidBody",
+          "details": {
+            "body_type": 1,
+            "mass": 1.0,
+            "friction": 0.4,
+            "restitution": 0.0
+          }
+        },
+        {
+          "name": "Drawer",
+          "type": "*props.DrawerComponent",
+          "details": {
+            "slide_axis": { "x": 0, "y": 0, "z": 1 },
+            "max_travel": 0.35,
+            "open_speed": 1.2,
+            "close_speed": 1.5,
+            "current_ext": 0,
+            "locked": false,
+            "open_sound": "assets/audio/drawer_slide_open.wav",
+            "close_sound": "assets/audio/drawer_shut.wav"
+          }
+        },
+        {
+          "name": "LODContainerGater",
+          "type": "*props.LODContainerGater",
+          "details": {
+            "wake_radius": 1.0
+          }
+        }
+      ],
+      "children": [
+        {
+          "id": "drawer_top_contents",
+          "name": "Top Drawer Contents Anchor",
+          "active": true,
+          "components": [
+            {
+              "name": "Transform",
+              "type": "*engine.TransformComponent",
+              "details": {
+                "position": { "x": 0, "y": 0.02, "z": 0 },
+                "rotation": { "x": 0, "y": 0, "z": 0 },
+                "scale": { "x": 1, "y": 1, "z": 1 }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "drawer_bottom",
+      "name": "Bottom Drawer",
+      "active": true,
+      "components": [
+        {
+          "name": "Transform",
+          "type": "*engine.TransformComponent",
+          "details": {
+            "position": { "x": 0, "y": 0.42, "z": 0.02 },
+            "rotation": { "x": 0, "y": 0, "z": 0 },
+            "scale": { "x": 1, "y": 1, "z": 1 }
+          }
+        },
+        {
+          "name": "Mesh",
+          "type": "*engine.MeshComponent",
+          "details": {
+            "file_path": "assets/models/furniture/side_table_drawer.gltf"
+          }
+        },
+        {
+          "name": "MeshRenderable",
+          "type": "*engine.MeshRenderable",
+          "details": {
+            "visible": true,
+            "wireframe": false
+          }
+        },
+        {
+          "name": "Material",
+          "type": "*components.MaterialComponent",
+          "details": {
+            "material_id": "wood"
+          }
+        },
+        {
+          "name": "RigidBody",
+          "type": "*spatial.RigidBody",
+          "details": {
+            "body_type": 1,
+            "mass": 1.0,
+            "friction": 0.4,
+            "restitution": 0.0
+          }
+        },
+        {
+          "name": "Drawer",
+          "type": "*props.DrawerComponent",
+          "details": {
+            "slide_axis": { "x": 0, "y": 0, "z": 1 },
+            "max_travel": 0.35,
+            "open_speed": 1.2,
+            "close_speed": 1.5,
+            "current_ext": 0,
+            "locked": false,
+            "open_sound": "assets/audio/drawer_slide_open.wav",
+            "close_sound": "assets/audio/drawer_shut.wav"
+          }
+        },
+        {
+          "name": "LODContainerGater",
+          "type": "*props.LODContainerGater",
+          "details": {
+            "wake_radius": 1.0
+          }
+        }
+      ],
+      "children": [
+        {
+          "id": "drawer_bottom_contents",
+          "name": "Bottom Drawer Contents Anchor",
+          "active": true,
+          "components": [
+            {
+              "name": "Transform",
+              "type": "*engine.TransformComponent",
+              "details": {
+                "position": { "x": 0, "y": 0.02, "z": 0 },
+                "rotation": { "x": 0, "y": 0, "z": 0 },
+                "scale": { "x": 1, "y": 1, "z": 1 }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/SamSoupSauce/project-engine/engine"
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
+	"github.com/SamSoupSauce/project-engine/pkg/props"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -162,7 +163,7 @@ func (b *LuaBridge) SearchComponents(query string) []ComponentSearchResult {
 	builtinOrder := []string{
 		"Transform", "Mesh", "MeshRenderable", "Renderable", "Renderable2D",
 		"RigidBody", "CharacterController", "InteractiveComponent", "FractureComponent", "ScriptComponent",
-		"PointLight", "SpotLight", "Material",
+		"PointLight", "SpotLight", "Material", "Drawer", "LODContainerGater",
 	}
 	for _, name := range builtinOrder {
 		doc, ok := componentDocs[name]
@@ -843,6 +844,14 @@ func (b *LuaBridge) addComponentByCommand(obj *engine.GameObject, compType strin
 		fc := spatial.NewFractureComponent(spatial.FractureSplinter, spatial.IntegrityStandard, hp)
 		obj.AddComponent(fc)
 		return fc, nil
+	case "Drawer":
+		d := props.NewDrawerComponent(engine.NewVector3(0, 0, 1), 0.35, 1.2, 1.5)
+		obj.AddComponent(d)
+		return d, nil
+	case "LODContainerGater":
+		g := props.NewLODContainerGater(1.0)
+		obj.AddComponent(g)
+		return g, nil
 	default:
 		if def := b.getCustomComponentDef(compType); def != nil {
 			lc := b.newLuaComponent(def, nil)
@@ -991,6 +1000,53 @@ func (b *LuaBridge) setComponentField(comp engine.Component, field string, valTo
 				return err
 			}
 			c.Broken = bv
+			return nil
+		}
+	case *props.DrawerComponent:
+		switch fLower {
+		case "locked":
+			bv, err := strconv.ParseBool(valTokens[0])
+			if err != nil {
+				return err
+			}
+			c.SetLocked(bv)
+			return nil
+		case "max_travel", "maxtravel":
+			n, err := strconv.ParseFloat(valTokens[0], 32)
+			if err != nil {
+				return err
+			}
+			c.MaxTravel = float32(n)
+			return nil
+		case "open_speed", "openspeed":
+			n, err := strconv.ParseFloat(valTokens[0], 32)
+			if err != nil {
+				return err
+			}
+			c.OpenSpeed = float32(n)
+			return nil
+		case "close_speed", "closespeed":
+			n, err := strconv.ParseFloat(valTokens[0], 32)
+			if err != nil {
+				return err
+			}
+			c.CloseSpeed = float32(n)
+			return nil
+		case "current_ext", "currentext":
+			n, err := strconv.ParseFloat(valTokens[0], 32)
+			if err != nil {
+				return err
+			}
+			c.CurrentExt = float32(n)
+			return nil
+		}
+	case *props.LODContainerGater:
+		if fLower == "wake_radius" || fLower == "wakeradius" {
+			n, err := strconv.ParseFloat(valTokens[0], 32)
+			if err != nil {
+				return err
+			}
+			c.WakeRadius = float32(n)
 			return nil
 		}
 	case *LuaComponent:

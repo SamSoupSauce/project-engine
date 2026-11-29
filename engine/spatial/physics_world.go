@@ -569,12 +569,38 @@ func syncBodyToGameObject(iface *C.JPH_BodyInterface, bodyID uint32, go_ *engine
 	C.JPH_Quat_GetEulerAngles(&rot, &eulerRad)
 
 	const rad2deg = 180.0 / math.Pi
-	tc := go_.EnsureTransform()
-	tc.SetPosition(engine.NewVector3(float32(pos.x), float32(pos.y), float32(pos.z)))
-	tc.SetRotation(engine.NewVector3(
+	worldPos := engine.NewVector3(float32(pos.x), float32(pos.y), float32(pos.z))
+	worldRot := engine.NewVector3(
 		float32(float64(eulerRad.x)*rad2deg),
 		float32(float64(eulerRad.y)*rad2deg),
 		float32(float64(eulerRad.z)*rad2deg),
+	)
+	tc := go_.EnsureTransform()
+	if go_.Parent == nil {
+		tc.SetPosition(worldPos)
+		tc.SetRotation(worldRot)
+		return
+	}
+	parent := go_.Parent.GetWorldTransform()
+	sx, sy, sz := parent.Scale.X, parent.Scale.Y, parent.Scale.Z
+	if sx == 0 {
+		sx = 1
+	}
+	if sy == 0 {
+		sy = 1
+	}
+	if sz == 0 {
+		sz = 1
+	}
+	tc.SetPosition(engine.NewVector3(
+		(worldPos.X-parent.Position.X)/sx,
+		(worldPos.Y-parent.Position.Y)/sy,
+		(worldPos.Z-parent.Position.Z)/sz,
+	))
+	tc.SetRotation(engine.NewVector3(
+		worldRot.X-parent.Rotation.X,
+		worldRot.Y-parent.Rotation.Y,
+		worldRot.Z-parent.Rotation.Z,
 	))
 }
 
