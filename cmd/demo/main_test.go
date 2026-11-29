@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/SamSoupSauce/project-engine/engine"
+	"github.com/SamSoupSauce/project-engine/pkg/luabridge"
 )
 
 func TestParseDemoServerFlags(t *testing.T) {
@@ -192,6 +193,14 @@ func TestKitchenSinkSceneLoadsAllPropsAndTiles(t *testing.T) {
 
 	scene := newKitchenSinkDemoScene(nil, paths)
 	defer scene.Unload()
+	bridge := luabridge.NewLuaBridge()
+	defer bridge.Close()
+	bridge.SetWorkspacePaths(paths)
+	bridge.BindScene(scene.BaseScene)
+	if scene.physicsWorld != nil {
+		bridge.PrefabEditor().SetPhysicsWorld(scene.physicsWorld)
+	}
+	scene.InitLampScript(bridge)
 	scene.Init()
 
 	if !scene.tileStats.MapLoaded || scene.tileStats.TotalTiles == 0 {
@@ -203,14 +212,13 @@ func TestKitchenSinkSceneLoadsAllPropsAndTiles(t *testing.T) {
 	if scene.tileMapObj == nil || scene.tileMapObj.GetMeshComponent() == nil || scene.tileMapObj.GetMeshComponent().Asset == nil {
 		t.Fatalf("expected procedural tile map GLTF asset on tileMapObj")
 	}
-	for _, spec := range kitchenSinkPropSpecs {
-		obj := scene.propObjects[spec.ID]
+	for id, obj := range scene.propObjects {
 		if obj == nil {
-			t.Fatalf("missing showcase prop %q", spec.ID)
+			t.Fatalf("missing showcase prop %q", id)
 		}
 		mc := obj.GetMeshComponent()
 		if mc == nil || mc.Asset == nil || mc.LoadErr != nil {
-			t.Fatalf("expected loaded glTF mesh on prop %q (mc=%v)", spec.ID, mc)
+			t.Fatalf("expected loaded glTF mesh on prop %q (mc=%v)", id, mc)
 		}
 	}
 	if len(scene.warnings) > 0 {

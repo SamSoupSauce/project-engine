@@ -1,0 +1,34 @@
+{
+  "id": "lamp_floor_steel",
+  "name": "Steel Floor Lamp Body",
+  "active": true,
+  "components": [
+    {
+      "name": "Mesh",
+      "details": {
+        "file_path": "assets/models/props/lamp_body_floor_steel.gltf"
+      }
+    },
+    {
+      "name": "MeshRenderable",
+      "details": {
+        "visible": true
+      }
+    },
+    {
+      "name": "Material",
+      "details": {
+        "material_id": "metal_steel"
+      }
+    },
+    {
+      "name": "RigidBody",
+      "details": {
+        "body_type": 0,
+        "mass": 0,
+        "friction": 0.5,
+        "restitution": 0.05
+      }
+    }
+  ]
+}

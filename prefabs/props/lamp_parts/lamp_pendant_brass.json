@@ -1,0 +1,28 @@
+{
+  "id": "lamp_pendant_brass",
+  "name": "Brass Pendant Lamp Body",
+  "active": true,
+  "components": [
+    {
+      "name": "Mesh",
+      "details": {
+        "file_path": "assets/models/props/lamp_body_pendant_brass.gltf"
+      }
+    },
+    {
+      "name": "MeshRenderable",
+      "details": {
+        "visible": true
+      }
+    },
+    {
+      "name": "RigidBody",
+      "details": {
+        "body_type": 0,
+        "mass": 0,
+        "friction": 0.5,
+        "restitution": 0.05
+      }
+    }
+  ]
+}

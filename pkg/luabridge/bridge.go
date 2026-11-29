@@ -75,6 +75,7 @@ func NewLuaBridge() *LuaBridge {
 	}
 
 	bridge.registerStandardEngineAPIs()
+	bridge.registerEngineDataAPIs()
 	bridge.registerEngineTypes()
 	bridge.registerConsoleCommands()
 	bridge.registerScriptEditorAPIs()
@@ -487,7 +488,7 @@ func (b *LuaBridge) FormatHelp(topic string) string {
 	sort.Strings(cmds)
 	sort.Strings(customNames)
 
-	classList := "Transform, Mesh, MeshRenderable, Renderable, Renderable2D, RigidBody, CharacterController, InteractiveComponent, FractureComponent, ScriptComponent, Drawer, LODContainerGater"
+	classList := "Transform, Mesh, MeshRenderable, Renderable, Renderable2D, RigidBody, CharacterController, InteractiveComponent, FractureComponent, ScriptComponent"
 	if len(customNames) > 0 {
 		classList += ", " + strings.Join(customNames, ", ")
 	}

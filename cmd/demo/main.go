@@ -22,7 +22,6 @@ import (
 	"github.com/SamSoupSauce/project-engine/pkg/luabridge"
 	"github.com/SamSoupSauce/project-engine/pkg/materials"
 	lifecycle "github.com/SamSoupSauce/project-engine/pkg/physics"
-	"github.com/SamSoupSauce/project-engine/pkg/props"
 	"github.com/go-gl/glfw/v3.3/glfw"
 )
 
@@ -256,20 +255,14 @@ func runDemo(ctx context.Context, opts demoServerOptions) error {
 
 		bridge.PrefabEditor().SetPhysicsWorld(scene.physicsWorld)
 		spawnPos := engine.NewVector3(1.8, 0, -0.6)
-		if sideTable, spawnErr := bridge.PrefabEditor().SpawnPrefabObject("furniture/side_table_01", luabridge.PrefabSpawnOptions{
+		if _, spawnErr := bridge.PrefabEditor().SpawnPrefabObject("furniture/side_table_01", luabridge.PrefabSpawnOptions{
 			ID:       "side_table_demo",
 			Position: &spawnPos,
 			AutoAdd:  true,
 		}); spawnErr != nil {
 			log.Printf("side table prefab: %v", spawnErr)
-		} else {
-			gaterType := reflect.TypeOf((*props.LODContainerGater)(nil))
-			for _, child := range sideTable.Children {
-				if g, ok := child.GetComponent(gaterType).(*props.LODContainerGater); ok && g != nil {
-					g.SetWorker(lifecycleWorker)
-				}
-			}
 		}
+		scene.InitLampScript(bridge)
 
 		var registerPropsOnce sync.Once
 		scene.AddPreTickHook(func(int) {
@@ -555,8 +548,11 @@ func handleDrawerInteract(scene *KitchenSinkDemoScene) {
 		return
 	}
 	obj := findSceneObjectByBodyID(scene.Root, hit.BodyID)
-	if drawer := findDrawerComponent(obj); drawer != nil {
-		drawer.Toggle()
+	if obj != nil && scene.bridge != nil {
+		scene.bridge.SetPickedObject(obj)
+		if _, err := scene.bridge.Execute(`local d = selected:GetComponent("Drawer"); if d ~= nil then d:Toggle() end`); err != nil {
+			scene.warnings = append(scene.warnings, fmt.Sprintf("drawer interact: %v", err))
+		}
 	}
 }
 
@@ -573,21 +569,6 @@ func findSceneObjectByBodyID(obj *engine.GameObject, bodyID string) *engine.Game
 	}
 	for _, child := range obj.Children {
 		if found := findSceneObjectByBodyID(child, bodyID); found != nil {
-			return found
-		}
-	}
-	return nil
-}
-
-func findDrawerComponent(obj *engine.GameObject) *props.DrawerComponent {
-	if obj == nil {
-		return nil
-	}
-	if c, ok := obj.GetComponent(reflect.TypeOf((*props.DrawerComponent)(nil))).(*props.DrawerComponent); ok && c != nil {
-		return c
-	}
-	for _, child := range obj.Children {
-		if found := findDrawerComponent(child); found != nil {
 			return found
 		}
 	}

@@ -218,20 +218,6 @@ var componentDocs = map[string]componentDoc{
 		Fields:      []string{"material_id, density, friction, fuel_value, roughness, metallic, display_name, tint, has_tint"},
 		Methods:     []string{"GetID() -> string", "GetDensity() -> float", "GetFriction() -> float", "GetFuelValue() -> float", "HasTag(tag) -> bool", "GetTint() -> r,g,b", "SetTint(r,g,b)", "ClearTint()"},
 	},
-	"Drawer": {
-		Name:        "Drawer",
-		GoType:      "*props.DrawerComponent",
-		Description: "Fixed-tick 1D prismatic drawer with open/close state, lock, and kinematic body sync.",
-		Fields:      []string{"slide_axis, max_travel, open_speed, close_speed, current_ext, state, locked, open_sound, close_sound"},
-		Methods:     []string{"Toggle()", "Open()", "Close()", "IsOpen() -> bool", "IsLocked() -> bool", "SetLocked(bool)", "GetState() -> int", "GetCurrentExt() -> float", "GetNormalized() -> float"},
-	},
-	"LODContainerGater": {
-		Name:        "LODContainerGater",
-		GoType:      "*props.LODContainerGater",
-		Description: "Evicts dormant drawer contents until the drawer opens or the player enters WakeRadius.",
-		Fields:      []string{"wake_radius, contents"},
-		Methods:     []string{"SetWakeRadius(float)", "GetWakeRadius() -> float", "GetContentCount() -> int"},
-	},
 }
 
 // FormatObjectHelp builds a comprehensive inspection report for a GameObject:

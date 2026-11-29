@@ -16,7 +16,6 @@ import (
 	"github.com/SamSoupSauce/project-engine/engine"
 	"github.com/SamSoupSauce/project-engine/engine/components"
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
-	"github.com/SamSoupSauce/project-engine/pkg/props"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -624,29 +623,6 @@ func (s *PrefabService) attachComponentFromSpec(obj *engine.GameObject, spec eng
 			rb.Restitution = float32(r)
 		}
 		obj.AddComponent(rb)
-		return nil
-
-	case "Drawer":
-		axis, _ := detailVec3(details, "slide_axis")
-		d := props.NewDrawerComponent(axis,
-			float32(detailFloatDefault(details, "max_travel", 0.35)),
-			float32(detailFloatDefault(details, "open_speed", 1.2)),
-			float32(detailFloatDefault(details, "close_speed", 1.5)),
-		)
-		if v, ok := detailFloat(details, "current_ext"); ok {
-			d.CurrentExt = float32(v)
-		}
-		if v, ok := detailBool(details, "locked"); ok {
-			d.Locked = v
-		}
-		d.OpenSound = detailString(details, "open_sound")
-		d.CloseSound = detailString(details, "close_sound")
-		obj.AddComponent(d)
-		return nil
-
-	case "LODContainerGater":
-		g := props.NewLODContainerGater(float32(detailFloatDefault(details, "wake_radius", 1.0)))
-		obj.AddComponent(g)
 		return nil
 
 	case "Mesh":

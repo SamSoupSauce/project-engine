@@ -1,0 +1,25 @@
+{
+  "id": "lamp_shade_cone_black",
+  "name": "Black Cone Shade",
+  "active": true,
+  "components": [
+    {
+      "name": "Mesh",
+      "details": {
+        "file_path": "assets/models/props/lamp_shade_cone_black.gltf"
+      }
+    },
+    {
+      "name": "MeshRenderable",
+      "details": {
+        "visible": true
+      }
+    },
+    {
+      "name": "Material",
+      "details": {
+        "material_id": "metal_steel"
+      }
+    }
+  ]
+}

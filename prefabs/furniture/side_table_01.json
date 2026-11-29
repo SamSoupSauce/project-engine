@@ -104,7 +104,7 @@
         },
         {
           "name": "Drawer",
-          "type": "*props.DrawerComponent",
+          "type": "*luabridge.LuaComponent",
           "details": {
             "slide_axis": { "x": 0, "y": 0, "z": 1 },
             "max_travel": 0.35,
@@ -118,7 +118,7 @@
         },
         {
           "name": "LODContainerGater",
-          "type": "*props.LODContainerGater",
+          "type": "*luabridge.LuaComponent",
           "details": {
             "wake_radius": 1.0
           }
@@ -191,7 +191,7 @@
         },
         {
           "name": "Drawer",
-          "type": "*props.DrawerComponent",
+          "type": "*luabridge.LuaComponent",
           "details": {
             "slide_axis": { "x": 0, "y": 0, "z": 1 },
             "max_travel": 0.35,
@@ -205,7 +205,7 @@
         },
         {
           "name": "LODContainerGater",
-          "type": "*props.LODContainerGater",
+          "type": "*luabridge.LuaComponent",
           "details": {
             "wake_radius": 1.0
           }

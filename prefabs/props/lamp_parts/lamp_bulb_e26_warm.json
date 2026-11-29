@@ -1,0 +1,37 @@
+{
+  "id": "lamp_bulb_e26_warm",
+  "name": "Warm E26 Bulb",
+  "active": true,
+  "components": [
+    {
+      "name": "Mesh",
+      "details": {
+        "file_path": "assets/models/props/lamp_bulb_e26_warm.gltf"
+      }
+    },
+    {
+      "name": "MeshRenderable",
+      "details": {
+        "visible": true
+      }
+    },
+    {
+      "name": "Material",
+      "details": {
+        "material_id": "glass"
+      }
+    },
+    {
+      "name": "PointLight",
+      "details": {
+        "color": [
+          1.0,
+          0.78,
+          0.5
+        ],
+        "intensity": 2.8,
+        "range": 5.0
+      }
+    }
+  ]
+}

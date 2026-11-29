@@ -1,0 +1,37 @@
+{
+  "id": "lamp_bulb_e27_globe",
+  "name": "Globe E27 Bulb",
+  "active": true,
+  "components": [
+    {
+      "name": "Mesh",
+      "details": {
+        "file_path": "assets/models/props/lamp_bulb_e27_globe.gltf"
+      }
+    },
+    {
+      "name": "MeshRenderable",
+      "details": {
+        "visible": true
+      }
+    },
+    {
+      "name": "Material",
+      "details": {
+        "material_id": "glass"
+      }
+    },
+    {
+      "name": "PointLight",
+      "details": {
+        "color": [
+          1.0,
+          0.9,
+          0.72
+        ],
+        "intensity": 3.2,
+        "range": 6.0
+      }
+    }
+  ]
+}

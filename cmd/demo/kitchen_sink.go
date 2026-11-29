@@ -3,78 +3,18 @@ package main
 import (
 	"fmt"
 	"math"
-	"math/rand"
 	"os"
 	"path/filepath"
 	"reflect"
-	"time"
 
 	"github.com/SamSoupSauce/project-engine/engine"
 	"github.com/SamSoupSauce/project-engine/engine/hazards"
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
 	"github.com/SamSoupSauce/project-engine/pkg/luabridge"
-	"github.com/SamSoupSauce/project-engine/pkg/props"
 	"github.com/SamSoupSauce/project-engine/pkg/tileimporter"
 )
 
 const kitchenSinkTMXRelPath = "assets/maps/kitchen_sink.tmx"
-
-type demoPropSpec struct {
-	ID          string
-	Name        string
-	DisplayName string
-	DefaultVerb string
-	ModelRel    string
-	Position    engine.Vector3
-	Scale       engine.Vector3
-	Mass        float32
-	Fracturable bool
-}
-
-var kitchenSinkPropSpecs = []demoPropSpec{
-	{
-		ID:          "rainbow_cube",
-		Name:        "RainbowCube",
-		DisplayName: "Rainbow Calibration Cube",
-		DefaultVerb: "Inspect",
-		ModelRel:    "assets/models/props/rainbow_cube.gltf",
-		Position:    engine.NewVector3(-1.8, 0.95, 0.2),
-		Scale:       engine.NewVector3(0.85, 0.85, 0.85),
-		Mass:        1.5,
-	},
-	{
-		ID:          "kitchen_toaster",
-		Name:        "KitchenToaster",
-		DisplayName: "Four-Slice Chrome Toaster",
-		DefaultVerb: "Toast",
-		ModelRel:    "assets/models/props/kitchen_toaster.gltf",
-		Position:    engine.NewVector3(-0.4, 0.55, 0.5),
-		Scale:       engine.NewVector3(2.2, 2.2, 2.2),
-		Mass:        2.0,
-	},
-	{
-		ID:          "lamp_ceramic",
-		Name:        "CeramicLamp",
-		DisplayName: "Ceramic Table Lamp",
-		DefaultVerb: "Toggle",
-		ModelRel:    "assets/models/props/lamp_ceramic.gltf",
-		Position:    engine.NewVector3(0.9, 0.55, 0.5),
-		Scale:       engine.NewVector3(1.8, 1.8, 1.8),
-		Mass:        2.4,
-		Fracturable: true,
-	},
-	{
-		ID:          "nightstand_drawer",
-		Name:        "NightstandDrawer",
-		DisplayName: "Nightstand Drawer",
-		DefaultVerb: "Pull",
-		ModelRel:    "assets/models/props/nightstand_drawer.gltf",
-		Position:    engine.NewVector3(2.2, 0.55, 0.5),
-		Scale:       engine.NewVector3(1.8, 1.8, 1.8),
-		Mass:        1.1,
-		Fracturable: true,
-	},
-}
 
 // TileMapStats summarizes parsed 3D tile primitives rendered in the kitchen-sink scene.
 type TileMapStats struct {
@@ -106,6 +46,7 @@ type KitchenSinkDemoScene struct {
 	cubeObj       *engine.GameObject
 	cubeTransform *engine.TransformComponent
 	propObjects   map[string]*engine.GameObject
+	propHome      map[string]engine.Transform
 	hudBarObj     *engine.GameObject
 	hudStatusObj  *engine.GameObject
 	crosshair     *engine.GameObject
@@ -119,10 +60,8 @@ type KitchenSinkDemoScene struct {
 	simulatePhys  bool
 	lampFractured bool
 
-	lampCatalog  *props.LampCatalog
-	procLamps    []*engine.GameObject
-	procLampSeq  int
-	lastLampBody string
+	bridge       *luabridge.LuaBridge
+	lampScriptOK bool
 
 	orbitYawDeg   float32
 	orbitPitchDeg float32
@@ -140,6 +79,7 @@ func newKitchenSinkDemoScene(glCtx *engine.GLContext, paths engine.ResolvedWorks
 		glCtx:         glCtx,
 		paths:         paths,
 		propObjects:   make(map[string]*engine.GameObject),
+		propHome:      make(map[string]engine.Transform),
 		rotSpeed:      48.0,
 		autoRotate:    true,
 		showTiles:     true,
@@ -158,8 +98,6 @@ func newKitchenSinkDemoScene(glCtx *engine.GLContext, paths engine.ResolvedWorks
 	}
 
 	s.loadTileMapStage()
-	s.spawnShowcaseProps()
-	s.spawnModularLamps()
 	s.setupHUDOverlays()
 	s.updateCameraPosition()
 	return s
@@ -209,206 +147,61 @@ func (s *KitchenSinkDemoScene) loadTileMapStage() {
 	}
 }
 
-func (s *KitchenSinkDemoScene) spawnModularLamps() {
-	if s == nil || s.BaseScene == nil {
+// InitLampScript loads the JSON/Lua lamp definition after the LuaBridge and
+// physics world exist. The content itself stays out of Go.
+func (s *KitchenSinkDemoScene) InitLampScript(bridge *luabridge.LuaBridge) {
+	if s == nil || bridge == nil {
 		return
 	}
-	cat, err := props.LoadLampCatalog(s.paths.ResolvePath("assets/lamps/catalog.json"))
-	if err != nil {
-		s.warnings = append(s.warnings, fmt.Sprintf("modular lamps disabled: %v", err))
+	s.bridge = bridge
+	script := s.paths.ResolvePath("scripts/scenes/kitchen_sink.lua")
+	if err := bridge.L.DoFile(script); err != nil {
+		s.warnings = append(s.warnings, fmt.Sprintf("lamp script: %v", err))
 		return
 	}
-	s.lampCatalog = cat
-	specs := []struct {
-		id, body string
-		position engine.Vector3
-	}{
-		{"modular_table_lamp", "lamp_table_ceramic", engine.NewVector3(-3.35, 0.55, 0.5)},
-		{"modular_floor_lamp", "lamp_floor_steel", engine.NewVector3(3.45, 0.55, 0.5)},
-		{"modular_pendant_lamp", "lamp_pendant_brass", engine.NewVector3(0.2, 2.45, -1.8)},
+	s.lampScriptOK = true
+	if _, err := bridge.Execute("SpawnShowcase()"); err != nil {
+		s.warnings = append(s.warnings, fmt.Sprintf("spawn showcase: %v", err))
 	}
-	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
-	for _, spec := range specs {
-		shadeID, bulbID := pickRandomLampPartsForBody(cat, spec.body, rng)
-		asm, buildErr := cat.Build(spec.body, shadeID, bulbID, props.LampBuildOptions{
-			ID:        spec.id,
-			Position:  spec.position,
-			Scene:     s.BaseScene,
-			World:     s.physicsWorld,
-			AssetRoot: s.paths.RootDir,
-		})
-		if buildErr != nil {
-			s.warnings = append(s.warnings, fmt.Sprintf("modular lamp %s: %v", spec.id, buildErr))
-			continue
-		}
-		s.propObjects[asm.Root.ID] = asm.Root
+	s.indexShowcaseProps()
+	if _, err := bridge.Execute("SpawnLamps()"); err != nil {
+		s.warnings = append(s.warnings, fmt.Sprintf("spawn lamps: %v", err))
 	}
-}
-
-// pickRandomLampPartsForBody chooses a compatible shade and bulb while keeping
-// the slot's structural body (table, floor, or pendant) fixed.
-func pickRandomLampPartsForBody(cat *props.LampCatalog, bodyID string, rng *rand.Rand) (string, string) {
-	if cat == nil {
-		return "", ""
-	}
-	body, ok := cat.Body(bodyID)
-	if !ok {
-		return "", ""
-	}
-	if rng == nil {
-		rng = rand.New(rand.NewSource(1))
-	}
-	var shades []*props.LampPart
-	for i := range cat.Shades {
-		if body.AcceptsShade(&cat.Shades[i]) {
-			shades = append(shades, &cat.Shades[i])
-		}
-	}
-	var bulbs []*props.LampPart
-	for i := range cat.Bulbs {
-		if body.AcceptsBulb(&cat.Bulbs[i]) {
-			bulbs = append(bulbs, &cat.Bulbs[i])
-		}
-	}
-	shadeID := ""
-	if len(shades) > 0 {
-		shadeID = shades[rng.Intn(len(shades))].ID
-	}
-	bulbID := ""
-	if len(bulbs) > 0 {
-		bulbID = bulbs[rng.Intn(len(bulbs))].ID
-	}
-	return shadeID, bulbID
 }
 
 func (s *KitchenSinkDemoScene) SpawnRandomLamp() {
+	if s == nil || s.bridge == nil || !s.lampScriptOK {
+		return
+	}
+	if _, err := s.bridge.Execute("SpawnRandomLamp()"); err != nil {
+		s.warnings = append(s.warnings, fmt.Sprintf("random lamp: %v", err))
+	}
+}
+
+func (s *KitchenSinkDemoScene) indexShowcaseProps() {
 	if s == nil || s.BaseScene == nil {
 		return
 	}
-
-	// Delete the previous procedural lamp only when one exists.
-	if len(s.procLamps) > 0 {
-		for _, obj := range s.procLamps {
-			if obj == nil {
-				continue
-			}
-			if obj.Parent != nil {
-				obj.Parent.RemoveChild(obj)
-			}
-			delete(s.propObjects, obj.ID)
-			obj.Destroy()
-		}
-		s.procLamps = nil
-	}
-
-	cat := s.lampCatalog
-	if cat == nil {
-		loaded, err := props.LoadLampCatalog(s.paths.ResolvePath("assets/lamps/catalog.json"))
-		if err != nil {
-			s.warnings = append(s.warnings, fmt.Sprintf("random lamp disabled: %v", err))
+	interactiveType := reflect.TypeOf((*spatial.InteractiveComponent)(nil))
+	var walk func(*engine.GameObject)
+	walk = func(obj *engine.GameObject) {
+		if obj == nil {
 			return
 		}
-		cat = loaded
-		s.lampCatalog = cat
-	}
-	if len(cat.Bodies) == 0 {
-		return
-	}
-
-	rng := rand.New(rand.NewSource(time.Now().UnixNano() + int64(s.procLampSeq)))
-	bodyID, shadeID, bulbID := cat.RandomParts(rng)
-	// Consecutive clicks should visibly change the body even if the RNG happens
-	// to land on the same variant again.
-	for tries := 0; tries < 4 && bodyID == s.lastLampBody && len(cat.Bodies) > 1; tries++ {
-		bodyID, shadeID, bulbID = cat.RandomParts(rng)
-	}
-	s.lastLampBody = bodyID
-	id := fmt.Sprintf("proc_lamp_%d", s.procLampSeq)
-	position := engine.NewVector3(
-		float32(rng.Float64()*5.0-2.5),
-		3.0+float32(rng.Float64()*0.45),
-		float32(rng.Float64()*1.4),
-	)
-	asm, err := cat.Build(bodyID, shadeID, bulbID, props.LampBuildOptions{
-		ID:           id,
-		Position:     position,
-		Scene:        s.BaseScene,
-		World:        s.physicsWorld,
-		AssetRoot:    s.paths.RootDir,
-		ForceDynamic: true,
-	})
-	if err != nil {
-		s.warnings = append(s.warnings, fmt.Sprintf("random lamp %s: %v", id, err))
-		return
-	}
-	s.procLamps = append(s.procLamps, asm.Root)
-	s.propObjects[asm.Root.ID] = asm.Root
-	s.procLampSeq++
-}
-
-func (s *KitchenSinkDemoScene) spawnShowcaseProps() {
-	for _, spec := range kitchenSinkPropSpecs {
-		modelPath := s.paths.ResolvePath(spec.ModelRel)
-		obj := engine.NewGameObject(spec.ID, spec.Name)
-		tc := engine.NewTransformComponent()
-		tc.SetPosition(spec.Position)
-		tc.SetScale(spec.Scale)
-		obj.AddComponent(tc)
-
-		mc := engine.NewMeshComponent(modelPath)
-		if mc.LoadErr != nil {
-			s.warnings = append(s.warnings, fmt.Sprintf("prop %s model %q failed: %v", spec.ID, filepath.ToSlash(modelPath), mc.LoadErr))
-		} else {
-			obj.AddComponent(mc)
-			obj.AddComponent(engine.NewMeshRenderable())
-		}
-
-		ic := spatial.NewInteractiveComponent(spec.DisplayName, spec.ID != "rainbow_cube")
-		ic.SetDefaultVerb(spatial.VerbToggleState, spec.DefaultVerb, "")
-		ic.AddContextVerb(spatial.VerbCustomLua, "Inspect", "")
-		if spec.Fracturable {
-			ic.AddContextVerb(spatial.VerbDismantle, "Fracture", "")
-		}
-		obj.AddComponent(ic)
-
-		if spec.Fracturable {
-			mode := spatial.FractureShatter
-			if spec.ID == "nightstand_drawer" {
-				mode = spatial.FractureSplinter
+		if obj.GetComponent(interactiveType) != nil {
+			s.propObjects[obj.ID] = obj
+			if tc := obj.GetTransformComponent(); tc != nil {
+				s.propHome[obj.ID] = tc.Value()
 			}
-			fc := spatial.NewFractureComponent(mode, spatial.IntegrityLow, 35.0)
-			if s.hazardSys != nil && mode == spatial.FractureShatter {
-				s.hazardSys.WireFracture(fc)
-			}
-			obj.AddComponent(fc)
 		}
-
-		if s.physicsWorld != nil {
-			bodyType := engine.BodyDynamic
-			if spec.ID == "rainbow_cube" {
-				bodyType = engine.BodyKinematic
-			}
-			shape := spatial.BoxShapeDesc(0.35, 0.35, 0.35)
-			if mc.LoadErr == nil && mc.Asset != nil {
-				b := mc.Bounds()
-				hx := (b.Max.X - b.Min.X) * 0.5 * spec.Scale.X
-				hy := (b.Max.Y - b.Min.Y) * 0.5 * spec.Scale.Y
-				hz := (b.Max.Z - b.Min.Z) * 0.5 * spec.Scale.Z
-				if hx > 0.02 && hy > 0.02 && hz > 0.02 {
-					shape = spatial.BoxShapeDesc(hx, hy, hz)
-				}
-			}
-			rb := spatial.NewRigidBody(spec.ID, s.physicsWorld, bodyType, shape)
-			rb.Mass = spec.Mass
-			obj.AddComponent(rb)
+		for _, child := range obj.Children {
+			walk(child)
 		}
-
-		s.AddObject(obj)
-		s.propObjects[spec.ID] = obj
-		if spec.ID == "rainbow_cube" {
-			s.cubeObj = obj
-			s.cubeTransform = tc
-		}
+	}
+	walk(s.Root)
+	if cube := s.FindByID("rainbow_cube"); cube != nil {
+		s.cubeObj = cube
+		s.cubeTransform = cube.GetTransformComponent()
 	}
 }
 
@@ -524,22 +317,25 @@ func (s *KitchenSinkDemoScene) ResetShowcaseProps() {
 	s.rotDeg = 0
 	s.lampFractured = false
 	rbType := reflect.TypeOf((*spatial.RigidBody)(nil))
-	for _, spec := range kitchenSinkPropSpecs {
-		obj := s.propObjects[spec.ID]
+	for id, obj := range s.propObjects {
 		if obj == nil {
+			continue
+		}
+		home, ok := s.propHome[id]
+		if !ok {
 			continue
 		}
 		obj.Active = true
 		if tc := obj.GetTransformComponent(); tc != nil {
-			tc.SetPosition(spec.Position)
+			tc.SetPosition(home.Position)
 			tc.SetRotation(engine.NewVector3(0, 0, 0))
-			tc.SetScale(spec.Scale)
+			tc.SetScale(home.Scale)
 		}
 		if mr := obj.GetMeshRenderable(); mr != nil {
 			mr.Visible = true
 		}
 		if rb, ok := obj.GetComponent(rbType).(*spatial.RigidBody); ok && rb != nil {
-			rb.SetPosition(spec.Position)
+			rb.SetPosition(home.Position)
 			rb.SetVelocity(engine.NewVector3(0, 0, 0))
 		}
 	}

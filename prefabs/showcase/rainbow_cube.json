@@ -1,0 +1,50 @@
+{
+  "id": "rainbow_cube",
+  "name": "rainbow_cube",
+  "active": true,
+  "components": [
+    {
+      "name": "Transform",
+      "details": {
+        "position": {
+          "x": -1.8,
+          "y": 0.95,
+          "z": 0.2
+        },
+        "scale": {
+          "x": 0.85,
+          "y": 0.85,
+          "z": 0.85
+        }
+      }
+    },
+    {
+      "name": "Mesh",
+      "details": {
+        "file_path": "assets/models/props/rainbow_cube.gltf"
+      }
+    },
+    {
+      "name": "MeshRenderable",
+      "details": {
+        "visible": true
+      }
+    },
+    {
+      "name": "InteractiveComponent",
+      "details": {
+        "display_name": "Rainbow Calibration Cube",
+        "enabled": true
+      }
+    },
+    {
+      "name": "RigidBody",
+      "details": {
+        "body_type": 1,
+        "mass": 1.5,
+        "friction": 0.5,
+        "restitution": 0.05
+      }
+    }
+  ]
+}

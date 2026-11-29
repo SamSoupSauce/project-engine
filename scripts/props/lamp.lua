@@ -1,0 +1,106 @@
+-- Procedural lamp definition: JSON catalog + Lua assembly.
+local PropAssembly = dofile(workspace_paths().scripts .. "/lib/prop_assembly.lua")
+
+local Lamp = {}
+local CATALOG_PATH = "assets/props/lamp.json"
+local PREFAB_BASE = "props/lamp_parts/"
+local catalog = nil
+local random_lamp = nil
+
+local function load_catalog()
+    if catalog == nil then
+        catalog = Engine.ReadJSON(CATALOG_PATH)
+    end
+    return catalog
+end
+
+local function find_by_id(list, id)
+    for _, item in ipairs(list or {}) do
+        if item.id == id then return item end
+    end
+    return nil
+end
+
+local function pick_part(list, accepted_tags)
+    local pool = PropAssembly.compatible(list, accepted_tags)
+    if #pool == 0 then return nil end
+    return PropAssembly.weighted_pick(pool)
+end
+
+local function attach_part(root, part, socket)
+    if part == nil then return nil end
+    local obj = PropAssembly.spawn(PREFAB_BASE .. part.id)
+    if obj == nil then return nil end
+    PropAssembly.attach(root, obj, socket or { 0, 0, 0 })
+    if part.color ~= nil then
+        local mat = obj:GetComponent("Material")
+        if mat ~= nil then
+            mat:SetTint(part.color[1], part.color[2], part.color[3])
+        end
+    end
+    return obj
+end
+
+function Lamp.spawn(opts)
+    opts = opts or {}
+    local cat = load_catalog()
+    local bodies = cat.bodies or {}
+    local body = nil
+    if opts.body ~= nil then
+        body = find_by_id(bodies, opts.body)
+    end
+    if body == nil then
+        body = PropAssembly.weighted_pick(bodies)
+    end
+    if body == nil then return nil end
+
+    local root = PropAssembly.spawn(PREFAB_BASE .. body.id, {
+        position = opts.position or { 0, 0, 0 },
+        id = opts.id,
+    })
+    if root == nil then return nil end
+
+    local shade = pick_part(cat.shades or {}, body.accepted_shade_tags)
+    local bulb = pick_part(cat.bulbs or {}, body.accepted_bulb_tags)
+    attach_part(root, shade, body.shade_socket)
+    attach_part(root, bulb, body.bulb_socket)
+    return root
+end
+
+function Lamp.spawn_defaults()
+    local roots = {}
+    local slots = {
+        { body = "lamp_table_ceramic", position = { -3.35, 0.55, 0.5 } },
+        { body = "lamp_floor_steel", position = { 3.45, 0.55, 0.5 } },
+        { body = "lamp_pendant_brass", position = { 0.2, 2.45, -1.8 } },
+    }
+    for _, slot in ipairs(slots) do
+        roots[#roots + 1] = Lamp.spawn({ body = slot.body, position = slot.position })
+    end
+    return roots
+end
+
+function Lamp.spawn_random(previous)
+    local position = {
+        math.random() * 5.0 - 2.5,
+        3.0 + math.random() * 0.45,
+        math.random() * 1.4,
+    }
+    return Lamp.spawn({ position = position })
+end
+
+function SpawnLamps()
+    math.randomseed(os.time())
+    return Lamp.spawn_defaults()
+end
+
+function SpawnRandomLamp()
+    if random_lamp ~= nil then
+        Engine.DestroyGameObject(random_lamp)
+        random_lamp = nil
+    end
+    random_lamp = Lamp.spawn_random(random_lamp)
+    return random_lamp
+end
+
+return Lamp

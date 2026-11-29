@@ -8,7 +8,6 @@ import (
 	"github.com/SamSoupSauce/project-engine/engine"
 	"github.com/SamSoupSauce/project-engine/engine/components"
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
-	"github.com/SamSoupSauce/project-engine/pkg/props"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -371,23 +370,30 @@ func gameObjectMethods(b *LuaBridge) map[string]lua.LGFunction {
 				obj.AddComponent(mc)
 				pushMaterialComponent(L, mc)
 				return 1
-			case "Drawer":
-				axis := engine.NewVector3(
-					float32(L.OptNumber(3, 0)),
-					float32(L.OptNumber(4, 0)),
-					float32(L.OptNumber(5, 1)),
-				)
-				maxTravel := float32(L.OptNumber(6, 0.35))
-				openSpeed := float32(L.OptNumber(7, 1.2))
-				closeSpeed := float32(L.OptNumber(8, 1.5))
-				d := props.NewDrawerComponent(axis, maxTravel, openSpeed, closeSpeed)
-				obj.AddComponent(d)
-				pushDrawerComponent(L, d)
-				return 1
-			case "LODContainerGater":
-				g := props.NewLODContainerGater(float32(L.OptNumber(3, 1.0)))
-				obj.AddComponent(g)
-				pushContainerGater(L, g)
+			case "RigidBody":
+				if obj.GetTransformComponent() == nil {
+					obj.AddComponent(engine.NewTransformComponent())
+				}
+				details := map[string]any{}
+				if L.GetTop() >= 3 && L.Get(3) != lua.LNil {
+					if m, ok := luaValueToGo(L.Get(3)).(map[string]any); ok {
+						details = m
+					}
+				}
+				world := b.PrefabEditor().physicsWorld()
+				bodyType := engine.PhysicsBodyType(int(detailFloatDefault(details, "body_type", float64(engine.BodyDynamic))))
+				rb := spatial.NewRigidBody(obj.ID+"_rb", world, bodyType, spatial.BoxShapeDesc(0.25, 0.25, 0.25))
+				if v, ok := detailFloat(details, "mass"); ok {
+					rb.Mass = float32(v)
+				}
+				if v, ok := detailFloat(details, "friction"); ok {
+					rb.Friction = float32(v)
+				}
+				if v, ok := detailFloat(details, "restitution"); ok {
+					rb.Restitution = float32(v)
+				}
+				obj.AddComponent(rb)
+				pushRigidBody(L, rb)
 				return 1
 			default:
 				if b != nil {
@@ -835,10 +841,20 @@ func vec3ToTable(L *lua.LState, v engine.Vector3) *lua.LTable {
 
 func tableToVec3(L *lua.LState, tbl *lua.LTable) engine.Vector3 {
 	return engine.NewVector3(
-		float32(luaNumberField(tbl, "x")),
-		float32(luaNumberField(tbl, "y")),
-		float32(luaNumberField(tbl, "z")),
+		float32(luaNumberFieldAny(tbl, "x", 1)),
+		float32(luaNumberFieldAny(tbl, "y", 2)),
+		float32(luaNumberFieldAny(tbl, "z", 3)),
 	)
+}
+
+func luaNumberFieldAny(tbl *lua.LTable, key string, idx int) float64 {
+	if n, ok := tbl.RawGetString(key).(lua.LNumber); ok {
+		return float64(n)
+	}
+	if n, ok := tbl.RawGetInt(idx).(lua.LNumber); ok {
+		return float64(n)
+	}
+	return 0
 }
 
 func parseVec3Args(L *lua.LState, startIdx int) engine.Vector3 {

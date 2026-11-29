@@ -1,0 +1,25 @@
+{
+  "id": "lamp_shade_globe_frosted",
+  "name": "Frosted Globe Shade",
+  "active": true,
+  "components": [
+    {
+      "name": "Mesh",
+      "details": {
+        "file_path": "assets/models/props/lamp_shade_globe_frosted.gltf"
+      }
+    },
+    {
+      "name": "MeshRenderable",
+      "details": {
+        "visible": true
+      }
+    },
+    {
+      "name": "Material",
+      "details": {
+        "material_id": "glass"
+      }
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "id": "lamp_shade_linen_wide",
+  "name": "Wide Linen Shade",
+  "active": true,
+  "components": [
+    {
+      "name": "Mesh",
+      "details": {
+        "file_path": "assets/models/props/lamp_shade_linen_wide.gltf"
+      }
+    },
+    {
+      "name": "MeshRenderable",
+      "details": {
+        "visible": true
+      }
+    },
+    {
+      "name": "Material",
+      "details": {
+        "material_id": "cloth"
+      }
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "id": "nightstand_drawer",
+  "name": "nightstand_drawer",
+  "active": true,
+  "components": [
+    {
+      "name": "Transform",
+      "details": {
+        "position": {
+          "x": 2.2,
+          "y": 0.55,
+          "z": 0.5
+        },
+        "scale": {
+          "x": 1.8,
+          "y": 1.8,
+          "z": 1.8
+        }
+      }
+    },
+    {
+      "name": "Mesh",
+      "details": {
+        "file_path": "assets/models/props/nightstand_drawer.gltf"
+      }
+    },
+    {
+      "name": "MeshRenderable",
+      "details": {
+        "visible": true
+      }
+    },
+    {
+      "name": "Material",
+      "details": {
+        "material_id": "wood"
+      }
+    },
+    {
+      "name": "InteractiveComponent",
+      "details": {
+        "display_name": "Nightstand Drawer",
+        "enabled": true
+      }
+    },
+    {
+      "name": "FractureComponent",
+      "details": {
+        "mode": 0,
+        "health": 35.0
+      }
+    },
+    {
+      "name": "RigidBody",
+      "details": {
+        "body_type": 2,
+        "mass": 1.1,
+        "friction": 0.5,
+        "restitution": 0.05
+      }
+    }
+  ]
+}
