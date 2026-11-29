@@ -90,11 +90,20 @@ func TestTicket32BlinnPhongUploadsLightAndMaterialUniforms(t *testing.T) {
 	if got := rec.floats["uTint"]; len(got) != 3 || math.Abs(float64(got[0]-0.5)) > 1e-6 {
 		t.Fatalf("uTint = %v", got)
 	}
+	if got := rec.floats["uAmbient"]; len(got) != 1 || got[0] <= 0.0 {
+		t.Fatalf("uAmbient = %v, want a positive baseline", got)
+	}
 	if got := rec.floats["uPointPos[0]"]; len(got) != 3 || got[0] != 1 || got[1] != 2 || got[2] != 3 {
 		t.Fatalf("uPointPos = %v", got)
 	}
 	if got := rec.floats["uPointIntensity[0]"]; len(got) != 1 || got[0] != 2.5 {
 		t.Fatalf("uPointIntensity = %v", got)
+	}
+	if got := rec.floats["uPointColor[0]"]; len(got) != 3 || got[0] != 1 || got[1] != 0.5 || got[2] != 0.25 {
+		t.Fatalf("uPointColor = %v", got)
+	}
+	if got := rec.floats["uPointRange[0]"]; len(got) != 1 || got[0] != 8 {
+		t.Fatalf("uPointRange = %v", got)
 	}
 	if got := rec.floats["uSpotCone[0]"]; len(got) != 2 {
 		t.Fatalf("uSpotCone = %v", got)

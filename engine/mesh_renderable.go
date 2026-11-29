@@ -17,6 +17,8 @@ var (
 	ErrMeshNotLoaded = errors.New("renderable: MeshComponent has no loaded GLTF/GLB asset")
 )
 
+const defaultAmbientLight float32 = 0.18
+
 const meshVertShaderSrc = `#version 330 core
 layout (location = 0) in vec3 aPos;
 layout (location = 1) in vec3 aColor;
@@ -49,6 +51,7 @@ const int MAX_SPOT_LIGHTS = 8;
 
 uniform vec3 uCameraPos;
 uniform vec3 uTint;
+uniform float uAmbient;
 uniform float uRoughness;
 uniform float uSpecular;
 
@@ -372,6 +375,7 @@ func (m *MeshRenderable) uploadMaterialAndLights(lights []LightData, cameraPos V
 	loc := func(name string) int32 { return m.GL.UniformLocation(m.program, name) }
 	m.GL.Uniform3fv(loc("uCameraPos"), 1, &[]float32{cameraPos.X, cameraPos.Y, cameraPos.Z}[0])
 	m.GL.Uniform3fv(loc("uTint"), 1, &[]float32{tint[0], tint[1], tint[2]}[0])
+	m.GL.Uniform1fv(loc("uAmbient"), 1, &[]float32{defaultAmbientLight}[0])
 	m.GL.Uniform1fv(loc("uRoughness"), 1, &[]float32{roughness}[0])
 	m.GL.Uniform1fv(loc("uSpecular"), 1, &[]float32{specular}[0])
 

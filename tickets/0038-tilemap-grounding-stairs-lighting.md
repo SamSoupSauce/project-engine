@@ -38,7 +38,10 @@ The Lua FPS controller is functional, but movement is decoupled from actual envi
 
 - The repository already has `spatial.CharacterController` backed by Jolt `JPH_CharacterVirtual`; 0038 exposes it to Lua and makes the FPS controller use it instead of moving the player transform directly.
 - The current lighting API is point/spot based. No separate `DirectionalLight` component exists in the tree; the point/spot registry, uniform upload, ambient floor, and parented-light behavior were verified and covered by tests.
-- The renderer's existing range-windowed attenuation was retained for visual continuity; the pipeline now has explicit regression tests for light collection, parent transform sync, and non-zero shader ambient.
+- The renderer's existing range-windowed attenuation was retained for visual continuity; the pipeline now has explicit regression tests for light collection, parent transform sync, non-zero shader ambient, point color/range upload, and active light count.
+- The ambient term is now a real `uAmbient` uniform uploaded per draw (`0.18`) instead of a shader literal.
+- Framebuffer sampling under the live `kitchen_sink` scene: with point lights enabled, sampled floor/wall pixels were `(85,90,95)` and `(110,56,19)`; after setting the four point-light intensities to zero, the same pixels fell to `(13,15,18)` and `(15,8,3)`, confirming non-zero fragment contribution from the light path (not just ambient). Intensities were restored afterward.
+
 
 ## Completion
 
