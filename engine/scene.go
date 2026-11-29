@@ -16,6 +16,7 @@ type BaseScene struct {
 	TickIntervalMs int
 	Renderer       *Renderer
 	Batcher2D      *OrthoBatcher2D
+	CameraManual   bool
 
 	loaded       bool
 	tickAccumMs  float64

@@ -53,6 +53,7 @@ type LuaBridge struct {
 	stateMu           reentrantMutex
 	outputLogs        []string
 	scriptErrors      []ScriptErrorRecord
+	input             inputDispatchState
 	execCapture       *[]string
 	logSinks          []func(line string)
 	pendingHelpArg    string

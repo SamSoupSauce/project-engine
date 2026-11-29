@@ -423,6 +423,9 @@ func (s *KitchenSinkDemoScene) onCursorMove(x, y float64) {
 }
 
 func (s *KitchenSinkDemoScene) updateCameraPosition() {
+	if s.CameraManual {
+		return
+	}
 	yaw := float64(degToRad(s.orbitYawDeg))
 	pitch := float64(degToRad(s.orbitPitchDeg))
 	d := float64(s.orbitDistance)

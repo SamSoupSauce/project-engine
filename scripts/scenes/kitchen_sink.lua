@@ -1,6 +1,7 @@
 -- Kitchen-sink scene boot: every prop is instantiated at runtime through the
 -- generic prefab/constraint APIs. There is no baked scene entity list here.
 local lamp = dofile(workspace_paths().scripts .. "/props/lamp.lua")
+local fps = dofile(workspace_paths().scripts .. "/controllers/fps.lua")
 
 local KitchenSink = {}
 local desk_lamp = nil
@@ -132,7 +133,9 @@ end
 -- Full scene build from the scene's foundational state. This is the function
 -- passed to Engine.Reload by tooling and tests.
 function SpawnKitchenSink()
+    local player = fps.SpawnFPPlayer({ id = "player", position = { 0, 0, 2 }, yaw = 0, pitch = 0 })
     local roots = KitchenSink.spawn_showcase()
+    if player ~= nil then roots[#roots + 1] = player end
     roots[#roots + 1] = spawn_side_table()
     roots[#roots + 1] = spawn_cabinet()
     roots[#roots + 1] = spawn_breakable()

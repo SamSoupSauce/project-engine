@@ -1,0 +1,173 @@
+if _G.FPS ~= nil and _G.FPS.SpawnFPPlayer ~= nil then
+    return _G.FPS
+end
+
+-- Pure-Lua first-person controller.
+--
+-- Go owns only the window, cursor capture, and raw input dispatch. All yaw,
+-- pitch, movement, and camera math lives here.
+local FPS = {
+    active = nil,
+    yaw = 0,
+    pitch = 0,
+    sensitivity = 0.12,
+    move_speed = 4.0,
+    eye_height = 1.65,
+    first_person = true,
+    cursor_locked = true,
+    keys = {},
+}
+
+local FPSController = Component("FPSController", {
+    yaw = 0,
+    pitch = 0,
+    sensitivity = 0.12,
+    move_speed = 4.0,
+    eye_height = 1.65,
+    first_person = true,
+    cursor_locked = true,
+}, {
+    ["Tick"] = { "number" },
+})
+
+local function clamp(v, lo, hi)
+    if v < lo then return lo end
+    if v > hi then return hi end
+    return v
+end
+
+local function rad(deg)
+    return deg * math.pi / 180.0
+end
+
+local function forward_from_angles(yaw_deg, pitch_deg)
+    local yaw = rad(yaw_deg)
+    local pitch = rad(pitch_deg)
+    local cp = math.cos(pitch)
+    return math.sin(yaw) * cp, math.sin(pitch), -math.cos(yaw) * cp
+end
+
+function FPSController:Init(owner)
+    self.yaw = self.yaw or FPS.yaw or 0
+    self.pitch = self.pitch or FPS.pitch or 0
+    self.sensitivity = self.sensitivity or FPS.sensitivity
+    self.move_speed = self.move_speed or FPS.move_speed
+    self.eye_height = self.eye_height or FPS.eye_height
+    self.first_person = self.first_person ~= false
+    FPS.active = self
+    FPS.yaw = self.yaw
+    FPS.pitch = self.pitch
+    FPS.cursor_locked = true
+    Engine.SetCursorLocked(true)
+    self:sync_camera()
+end
+
+function FPSController:set_position(x, y, z)
+    local owner = self:GetOwner()
+    local tr = owner and owner:GetComponent("Transform")
+    if tr ~= nil then
+        tr:SetPosition(x, y, z)
+    end
+end
+
+function FPSController:position()
+    local owner = self:GetOwner()
+    local tr = owner and owner:GetComponent("Transform")
+    if tr == nil then return 0, 0, 0 end
+    return tr:GetPosition()
+end
+
+function FPSController:sync_camera()
+    local x, y, z = self:position()
+    local fx, fy, fz = forward_from_angles(self.yaw, self.pitch)
+    local ex, ey, ez = x, y + self.eye_height, z
+    Engine.SetCameraPosition(ex, ey, ez)
+    Engine.SetCameraTarget(ex + fx, ey + fy, ez + fz)
+end
+
+function FPSController:mouse_move(dx, dy)
+    if self == nil or not self.cursor_locked then return end
+    self.yaw = (self.yaw or 0) + (dx or 0) * (self.sensitivity or 0.12)
+    self.pitch = clamp((self.pitch or 0) - (dy or 0) * (self.sensitivity or 0.12), -89.0, 89.0)
+    FPS.yaw = self.yaw
+    FPS.pitch = self.pitch
+    self:sync_camera()
+end
+
+function FPSController:input(event)
+    if type(event) ~= "table" then return end
+    local key = event.key
+    local action = event.action
+    if key == "v" and action == "press" then
+        self.first_person = not self.first_person
+        return
+    end
+    if type(key) == "string" then
+        FPS.keys[key] = (action ~= "release")
+    end
+end
+
+function FPSController:Tick(dtMs)
+    local dt = (dtMs or 10) / 1000.0
+    local fwd = 0
+    local strafe = 0
+    if FPS.keys["w"] then fwd = fwd + 1 end
+    if FPS.keys["s"] then fwd = fwd - 1 end
+    if FPS.keys["d"] then strafe = strafe + 1 end
+    if FPS.keys["a"] then strafe = strafe - 1 end
+    if fwd == 0 and strafe == 0 then
+        self:sync_camera()
+        return
+    end
+    local len = math.sqrt(fwd * fwd + strafe * strafe)
+    fwd, strafe = fwd / len, strafe / len
+    local yaw = rad(self.yaw)
+    local dx = (math.sin(yaw) * fwd + math.cos(yaw) * strafe) * self.move_speed * dt
+    local dz = (-math.cos(yaw) * fwd + math.sin(yaw) * strafe) * self.move_speed * dt
+    local x, y, z = self:position()
+    self:set_position(x + dx, y, z + dz)
+    self:sync_camera()
+end
+
+function FPS.spawn(opts)
+    opts = opts or {}
+    local existing = Engine.FindGameObject(opts.id or "player")
+    if existing ~= nil then
+        Engine.DestroyGameObject(existing)
+    end
+    local player = Engine.CreateGameObject(opts.name or "Player", {
+        id = opts.id or "player",
+        position = opts.position or { 0, 0, 0 },
+    })
+    local controller = player:AddComponent("FPSController", {
+        yaw = opts.yaw or 0,
+        pitch = opts.pitch or 0,
+        first_person = opts.first_person ~= false,
+    })
+    if controller ~= nil then
+        FPS.active = controller
+    end
+    return player, controller
+end
+
+function SpawnFPPlayer(opts)
+    return FPS.spawn(opts)
+end
+
+function OnMouseMove(dx, dy)
+    if FPS.active ~= nil then
+        FPS.active:mouse_move(dx, dy)
+    end
+end
+
+function OnInput(event)
+    if FPS.active ~= nil then
+        FPS.active:input(event)
+    end
+end
+
+FPS.SpawnFPPlayer = SpawnFPPlayer
+
+_G.FPS = FPS
+
+return FPS

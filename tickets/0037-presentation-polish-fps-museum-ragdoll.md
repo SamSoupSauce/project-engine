@@ -1,0 +1,38 @@
+# Ticket 0037: Presentation Polish, Lua FPS Default, Dynamic Museum Corridor, & Stick Figure Ragdoll
+
+## Context & Objectives
+Now that `kitchen_sink` instantiates props procedurally from Lua (Ticket 0036), we need to polish scene presentation, lock in the first-person control defaults, and replace static test geometry with an exact-fit procedural showcase hallway and a functional ragdoll player model.
+
+## Requirements
+
+### 1. Semitransparent Lamp Shades & Transmission Lighting
+- Update the desk lamp material and shader parameters:
+  - Lamp shades must use alpha blending/semitransparency rather than an opaque forward Blinn-Phong material.
+  - Enable light transmission / back-face lighting so the parented point light illuminates the shade interior, passes through the translucent geometry, and properly casts illumination into the surrounding room.
+
+### 2. Default to Lua FPS Controller Everywhere
+- Set the default engine player controller to the Lua-driven FPS controller (implemented in Ticket 0035):
+  - Must be active by default on game launch and scene boot, specifically including `kitchen_sink`.
+  - Camera must bind directly to the player entity transform, pitch clamped to [-89°, 89°].
+  - Default input handling must route through `OnInput` and `OnMouseMove` hooks with cursor capture enabled by default.
+
+### 3. Procedural "Museum Corridor" for Kitchen Sink
+- Remove fixed room dimensions from `scripts/scenes/kitchen_sink.lua`.
+- Dynamically calculate the hallway dimensions based on `#Props` registered in the catalogue:
+  - Generate a procedural hallway layout with floor, walls, and ceiling sized *only and exactly* to fit the instantiated props with uniform spacing (e.g., dedicated showcase alcoves or pedestals along the corridor).
+  - Adding or removing a prop from the Lua registration table must automatically expand or contract the hallway length/tile count on scene generation.
+
+### 4. Anthropomorphic Stick Figure Player Model with Ragdoll
+- Create a basic procedural/primitive anthropomorphic stick figure model:
+  - Standard humanoid hierarchy: Head, Torso, Upper/Lower Arms, Hands, Upper/Lower Legs, Feet.
+  - Standard kinematic animation / transform sync when controlled by the Lua FPS controller (first-person shadow / third-person visibility).
+- Rig the stick figure with a Jolt physics ragdoll:
+  - Connected via `ConstraintComponent` / generic constraints (hinges for knees/elbows, ball-socket/cone limits for shoulders, hips, and neck).
+  - Expose an activation hook in Lua (e.g., `Player.Ragdoll()`) that disables kinematic controller locks, unclamps limbs, and lets the body dynamically collapse under gravity and impulse.
+
+## Verification & Invariants
+- `./bin/project-engine.exe --headless --scene=kitchen_sink --ticks=120` must exit 0 with zero panics.
+- Automated tests verifying:
+  - Hallway tile count scales deterministically with registered prop count.
+  - Lamp shade alpha/material state registers as transparent with point-light transmission.
+  - Player entity instantiates with standard Jolt ragdoll constraints intact.

@@ -35,6 +35,82 @@ func (b *LuaBridge) registerEngineDataAPIs() {
 		return 1
 	}))
 
+	// Input cursor lock is a window capability only; player/camera behavior is
+	// entirely Lua-owned.
+	b.L.SetField(tbl, "SetCursorLocked", b.L.NewFunction(func(L *lua.LState) int {
+		b.SetCursorLocked(L.CheckBool(1))
+		b.ResetMouseTracking()
+		return 0
+	}))
+	b.L.SetField(tbl, "ResetMouseTracking", b.L.NewFunction(func(L *lua.LState) int {
+		b.ResetMouseTracking()
+		return 0
+	}))
+
+	b.L.SetField(tbl, "SetCameraPosition", b.L.NewFunction(func(L *lua.LState) int {
+		b.dataMu.RLock()
+		scene := b.scene
+		b.dataMu.RUnlock()
+		if scene == nil {
+			return 0
+		}
+		scene.CameraManual = true
+		if v, ok := luaTableVec3(L.Get(1)); ok {
+			scene.Camera.Position = v
+		} else {
+			scene.Camera.Position = engine.NewVector3(
+				float32(L.CheckNumber(1)), float32(L.CheckNumber(2)), float32(L.CheckNumber(3)),
+			)
+		}
+		return 0
+	}))
+	b.L.SetField(tbl, "SetCameraTarget", b.L.NewFunction(func(L *lua.LState) int {
+		b.dataMu.RLock()
+		scene := b.scene
+		b.dataMu.RUnlock()
+		if scene == nil {
+			return 0
+		}
+		if v, ok := luaTableVec3(L.Get(1)); ok {
+			scene.Camera.Target = v
+		} else {
+			scene.Camera.Target = engine.NewVector3(
+				float32(L.CheckNumber(1)), float32(L.CheckNumber(2)), float32(L.CheckNumber(3)),
+			)
+		}
+		return 0
+	}))
+	b.L.SetField(tbl, "GetCameraPosition", b.L.NewFunction(func(L *lua.LState) int {
+		b.dataMu.RLock()
+		scene := b.scene
+		b.dataMu.RUnlock()
+		if scene == nil {
+			L.Push(lua.LNil)
+			return 1
+		}
+		L.Push(goValueToLua(L, map[string]any{
+			"x": scene.Camera.Position.X,
+			"y": scene.Camera.Position.Y,
+			"z": scene.Camera.Position.Z,
+		}))
+		return 1
+	}))
+	b.L.SetField(tbl, "GetCameraTarget", b.L.NewFunction(func(L *lua.LState) int {
+		b.dataMu.RLock()
+		scene := b.scene
+		b.dataMu.RUnlock()
+		if scene == nil {
+			L.Push(lua.LNil)
+			return 1
+		}
+		L.Push(goValueToLua(L, map[string]any{
+			"x": scene.Camera.Target.X,
+			"y": scene.Camera.Target.Y,
+			"z": scene.Camera.Target.Z,
+		}))
+		return 1
+	}))
+
 	b.L.SetField(tbl, "CreateGameObject", b.L.NewFunction(func(L *lua.LState) int {
 		name := strings.TrimSpace(L.OptString(1, "GameObject"))
 		if name == "" {

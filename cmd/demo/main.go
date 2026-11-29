@@ -128,6 +128,50 @@ func parseDemoServerFlags(args []string) (demoServerOptions, error) {
 }
 
 // defaultHeadlessTickInterval matches BaseScene's default fixed simulation tick.
+func glfwKeyName(key glfw.Key) string {
+	switch key {
+	case glfw.KeyW:
+		return "w"
+	case glfw.KeyA:
+		return "a"
+	case glfw.KeyS:
+		return "s"
+	case glfw.KeyD:
+		return "d"
+	case glfw.KeyV:
+		return "v"
+	case glfw.KeyL:
+		return "l"
+	case glfw.KeyE:
+		return "e"
+	case glfw.KeyF:
+		return "f"
+	case glfw.KeyEscape:
+		return "escape"
+	case glfw.KeySpace:
+		return "space"
+	case glfw.KeyLeftShift:
+		return "shift"
+	case glfw.KeyGraveAccent:
+		return "console"
+	default:
+		return fmt.Sprintf("key_%d", int(key))
+	}
+}
+
+func glfwActionName(action glfw.Action) string {
+	switch action {
+	case glfw.Press:
+		return "press"
+	case glfw.Release:
+		return "release"
+	case glfw.Repeat:
+		return "repeat"
+	default:
+		return "unknown"
+	}
+}
+
 const defaultHeadlessTickInterval = 10 * time.Millisecond
 
 // runHeadlessLoop drives scene ticks without a GLFW window or OpenGL context.
@@ -272,6 +316,15 @@ func runDemo(ctx context.Context, opts demoServerOptions) error {
 		defer luabridge.SetActiveLifecycleWorker(nil)
 
 		bridge.PrefabEditor().SetPhysicsWorld(scene.physicsWorld)
+		if glCtx != nil {
+			bridge.SetCursorLockHook(func(locked bool) {
+				if locked {
+					glCtx.LockCursor()
+				} else {
+					glCtx.UnlockCursor()
+				}
+			})
+		}
 		scene.InitSceneScript(bridge, opts.Scene)
 
 		var registerPropsOnce sync.Once
@@ -369,9 +422,12 @@ func runDemo(ctx context.Context, opts demoServerOptions) error {
 		}
 
 		overlay.OnGameCursorPos = func(x, y float64) {
-			scene.onCursorMove(x, y)
+			if !bridge.DispatchMousePosition(x, y) {
+				scene.onCursorMove(x, y)
+			}
 		}
 		overlay.OnGameKey = func(key glfw.Key, _ int, action glfw.Action, _ glfw.ModifierKey) {
+			bridge.DispatchInputKey(glfwKeyName(key), glfwActionName(action))
 			if action != glfw.Press {
 				return
 			}
