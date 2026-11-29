@@ -81,12 +81,18 @@ function Lamp.spawn_defaults()
 end
 
 function Lamp.spawn_random(previous)
-    local position = {
-        math.random() * 5.0 - 2.5,
-        3.0 + math.random() * 0.45,
-        math.random() * 1.4,
-    }
-    return Lamp.spawn({ position = position })
+    local cat = load_catalog()
+    local body = nil
+    for _, candidate in ipairs(cat.bodies or {}) do
+        if candidate.mount == "ceiling" then
+            body = candidate
+            break
+        end
+    end
+    if body == nil then return nil end
+    local sockets = cat.ceiling_sockets or { { -1.8, 2.45, 0.8 }, { 1.6, 2.45, 0.8 } }
+    local socket = sockets[math.random(#sockets)]
+    return Lamp.spawn({ body = body.id, position = socket })
 end
 
 function SpawnLamps()

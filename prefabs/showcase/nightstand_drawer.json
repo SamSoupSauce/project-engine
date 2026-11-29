@@ -31,12 +31,6 @@
       }
     },
     {
-      "name": "Material",
-      "details": {
-        "material_id": "wood"
-      }
-    },
-    {
       "name": "InteractiveComponent",
       "details": {
         "display_name": "Nightstand Drawer",

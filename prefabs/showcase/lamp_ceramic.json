@@ -31,12 +31,6 @@
       }
     },
     {
-      "name": "Material",
-      "details": {
-        "material_id": "ceramic"
-      }
-    },
-    {
       "name": "InteractiveComponent",
       "details": {
         "display_name": "Ceramic Table Lamp",

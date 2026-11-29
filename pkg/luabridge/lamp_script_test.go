@@ -47,15 +47,45 @@ func TestLampJSONLuaDefinitionSpawnsParts(t *testing.T) {
 	hasShade, hasBulbLight := false, false
 	for _, child := range body.Children {
 		for _, c := range child.Components {
-			switch c.(type) {
+			switch comp := c.(type) {
 			case *components.MaterialComponent:
 				hasShade = true
 			case *components.PointLightComponent:
 				hasBulbLight = true
+				if comp.Owner != child {
+					t.Errorf("bulb light owner = %v, want child %s", comp.Owner, child.ID)
+				}
+				pos := comp.LightData().Position
+				want := child.GetWorldTransform().Position
+				if pos != want {
+					t.Errorf("light position = %v, want %v", pos, want)
+				}
 			}
 		}
 	}
 	if !hasShade || !hasBulbLight {
 		t.Fatalf("lamp children missing shade/bulb components (shade=%v bulb=%v)", hasShade, hasBulbLight)
+	}
+
+	if _, err := bridge.Execute("SpawnRandomLamp()"); err != nil {
+		t.Fatalf("spawn random lamp: %v", err)
+	}
+	counts := map[string]int{}
+	var walk func(*engine.GameObject)
+	walk = func(obj *engine.GameObject) {
+		if obj == nil {
+			return
+		}
+		counts[obj.Name]++
+		for _, child := range obj.Children {
+			walk(child)
+		}
+	}
+	walk(scene.Root)
+	if counts["Brass Pendant Lamp Body"] != 2 {
+		t.Fatalf("random lamp should be ceiling-mounted; pendant bodies=%d, counts=%v", counts["Brass Pendant Lamp Body"], counts)
+	}
+	if counts["Ceramic Table Lamp Body"] != 1 || counts["Steel Floor Lamp Body"] != 1 {
+		t.Fatalf("random lamp spawned a non-ceiling body; counts=%v", counts)
 	}
 }

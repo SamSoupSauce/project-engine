@@ -1,10 +1,15 @@
 {
   "shade_break_force": 4.0,
   "bulb_break_force": -1.0,
+  "ceiling_sockets": [
+    [-1.8, 2.45, 0.8],
+    [1.6, 2.45, 0.8]
+  ],
   "bodies": [
     {
       "id": "lamp_table_ceramic",
       "display_name": "Ceramic Table Lamp Body",
+      "mount": "surface",
       "model": "assets/models/props/lamp_body_ceramic.gltf",
       "material": "ceramic",
       "accepted_shade_tags": ["lamp_shade_small", "lamp_shade_medium"],
@@ -16,6 +21,7 @@
     {
       "id": "lamp_floor_steel",
       "display_name": "Steel Floor Lamp Body",
+      "mount": "floor",
       "model": "assets/models/props/lamp_body_floor_steel.gltf",
       "material": "metal_steel",
       "accepted_shade_tags": ["lamp_shade_medium", "lamp_shade_large"],
@@ -28,6 +34,7 @@
     {
       "id": "lamp_pendant_brass",
       "display_name": "Brass Pendant Lamp Body",
+      "mount": "ceiling",
       "model": "assets/models/props/lamp_body_pendant_brass.gltf",
       "material": "",
       "accepted_shade_tags": ["lamp_shade_small", "lamp_shade_large"],
@@ -101,7 +108,7 @@
       "model": "assets/models/props/lamp_bulb_e26_warm.gltf",
       "material": "glass",
       "tags": ["lamp_bulb_e26"],
-      "light": { "color": [1.0, 0.78, 0.5], "intensity": 2.8, "range": 5.0 }
+      "light": { "color": [1.0, 0.78, 0.5], "intensity": 1.8, "range": 3.0 }
     },
     {
       "id": "lamp_bulb_e26_clear",
@@ -109,7 +116,7 @@
       "model": "assets/models/props/lamp_bulb_e26_clear.gltf",
       "material": "glass",
       "tags": ["lamp_bulb_e26"],
-      "light": { "color": [0.9, 0.95, 1.0], "intensity": 2.2, "range": 4.0 }
+      "light": { "color": [0.9, 0.95, 1.0], "intensity": 1.6, "range": 2.8 }
     },
     {
       "id": "lamp_bulb_e27_globe",
@@ -117,7 +124,7 @@
       "model": "assets/models/props/lamp_bulb_e27_globe.gltf",
       "material": "glass",
       "tags": ["lamp_bulb_e27"],
-      "light": { "color": [1.0, 0.9, 0.72], "intensity": 3.2, "range": 6.0 }
+      "light": { "color": [1.0, 0.9, 0.72], "intensity": 2.0, "range": 3.2 }
     }
   ]
 }
