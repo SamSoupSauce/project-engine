@@ -133,7 +133,7 @@ var builtinSubsystemDocs = map[string]DocsSubsystemItem{
 		Description: "ECS Component registry covering built-in Go components and custom Lua Component(...) schemas.",
 		Usage:       "comp search [query] | comp list [obj] | comp add [obj] <Type> | comp set [obj] <Type> <field> <val>",
 		Details: []string{
-			"Built-in classes: Transform, Mesh, MeshRenderable, Renderable, Renderable2D, RigidBody, CharacterController, InteractiveComponent, FractureComponent, ScriptComponent.",
+			"Built-in classes: Transform, Mesh, MeshRenderable, Renderable, Renderable2D, RigidBody, CharacterController, InteractiveComponent, FractureComponent, ScriptComponent, Constraint.",
 			"Custom components are content-defined in scripts/components/*.lua via Component(name, defaults, hooks).",
 			"Custom components: defined in scripts/components/*.lua via Component(name, defaults, hooks) and hot-reloaded via edit() or scripts.reload.",
 		},

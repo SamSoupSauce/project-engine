@@ -395,6 +395,38 @@ func gameObjectMethods(b *LuaBridge) map[string]lua.LGFunction {
 				obj.AddComponent(rb)
 				pushRigidBody(L, rb)
 				return 1
+			case "Constraint":
+				details := map[string]any{}
+				if L.GetTop() >= 3 && L.Get(3) != lua.LNil {
+					if m, ok := luaValueToGo(L.Get(3)).(map[string]any); ok {
+						details = m
+					}
+				}
+				world := b.PrefabEditor().physicsWorld()
+				c := components.NewConstraintComponent(world)
+				kind := detailString(details, "kind")
+				if strings.EqualFold(kind, "hinge") {
+					c.Kind = spatial.JointHinge
+				}
+				if axis, ok := detailVec3(details, "axis"); ok {
+					c.Axis = axis
+				}
+				if anchor, ok := detailVec3(details, "anchor"); ok {
+					c.Anchor = anchor
+				}
+				c.MinLimit = float32(detailFloatDefault(details, "min_limit", float64(detailFloatDefault(details, "min", 0))))
+				c.MaxLimit = float32(detailFloatDefault(details, "max_limit", float64(detailFloatDefault(details, "max", 0))))
+				c.MaxFriction = float32(detailFloatDefault(details, "friction", 0))
+				c.BreakForce = float32(detailFloatDefault(details, "break_force", 0))
+				c.BreakTorque = float32(detailFloatDefault(details, "break_torque", 0))
+				c.MotorState = int(detailFloatDefault(details, "motor_state", 0))
+				c.MotorTarget = float32(detailFloatDefault(details, "motor_target", 0))
+				c.MotorMaxForce = float32(detailFloatDefault(details, "motor_max_force", 0))
+				c.SpringFrequency = float32(detailFloatDefault(details, "spring_frequency", 0))
+				c.SpringDamping = float32(detailFloatDefault(details, "spring_damping", 0))
+				obj.AddComponent(c)
+				pushConstraintComponent(L, c)
+				return 1
 			default:
 				if b != nil {
 					if def := b.getCustomComponentDef(compName); def != nil {

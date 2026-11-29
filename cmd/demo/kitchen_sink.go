@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 
 	"github.com/SamSoupSauce/project-engine/engine"
 	"github.com/SamSoupSauce/project-engine/engine/hazards"
@@ -147,26 +148,32 @@ func (s *KitchenSinkDemoScene) loadTileMapStage() {
 	}
 }
 
-// InitLampScript loads the JSON/Lua lamp definition after the LuaBridge and
-// physics world exist. The content itself stays out of Go.
+// InitLampScript loads the default kitchen_sink scene script.
 func (s *KitchenSinkDemoScene) InitLampScript(bridge *luabridge.LuaBridge) {
+	s.InitSceneScript(bridge, "kitchen_sink")
+}
+
+// InitSceneScript loads a named scene boot script after the LuaBridge and
+// physics world exist. The script is responsible for every runtime prop.
+func (s *KitchenSinkDemoScene) InitSceneScript(bridge *luabridge.LuaBridge, sceneName string) {
 	if s == nil || bridge == nil {
 		return
 	}
 	s.bridge = bridge
-	script := s.paths.ResolvePath("scripts/scenes/kitchen_sink.lua")
+	name := strings.TrimSpace(sceneName)
+	if name == "" {
+		name = "kitchen_sink"
+	}
+	script := s.paths.ResolvePath("scripts/scenes/" + name + ".lua")
 	if err := bridge.L.DoFile(script); err != nil {
-		s.warnings = append(s.warnings, fmt.Sprintf("lamp script: %v", err))
+		s.warnings = append(s.warnings, fmt.Sprintf("scene script %s: %v", name, err))
 		return
 	}
 	s.lampScriptOK = true
-	if _, err := bridge.Execute("SpawnShowcase()"); err != nil {
-		s.warnings = append(s.warnings, fmt.Sprintf("spawn showcase: %v", err))
+	if _, err := bridge.Execute("SpawnScene()"); err != nil {
+		s.warnings = append(s.warnings, fmt.Sprintf("spawn scene %s: %v", name, err))
 	}
 	s.indexShowcaseProps()
-	if _, err := bridge.Execute("SpawnLamps()"); err != nil {
-		s.warnings = append(s.warnings, fmt.Sprintf("spawn lamps: %v", err))
-	}
 }
 
 func (s *KitchenSinkDemoScene) SpawnRandomLamp() {

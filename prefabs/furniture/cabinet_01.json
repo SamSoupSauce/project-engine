@@ -1,0 +1,132 @@
+{
+  "id": "cabinet_01",
+  "name": "Hinged Cabinet",
+  "active": true,
+  "components": [
+    {
+      "name": "Transform",
+      "type": "*engine.TransformComponent",
+      "details": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      }
+    },
+    {
+      "name": "Mesh",
+      "type": "*engine.MeshComponent",
+      "details": {
+        "file_path": "assets/models/furniture/cabinet_body.gltf"
+      }
+    },
+    {
+      "name": "MeshRenderable",
+      "type": "*engine.MeshRenderable",
+      "details": {
+        "visible": true,
+        "wireframe": false
+      }
+    },
+    {
+      "name": "Material",
+      "type": "*components.MaterialComponent",
+      "details": {
+        "material_id": "wood"
+      }
+    },
+    {
+      "name": "RigidBody",
+      "type": "*spatial.RigidBody",
+      "details": {
+        "body_type": 0,
+        "mass": 0,
+        "friction": 0.7,
+        "restitution": 0.05
+      }
+    },
+    {
+      "name": "InteractiveComponent",
+      "type": "*spatial.InteractiveComponent",
+      "details": {
+        "display_name": "Hinged Cabinet",
+        "enabled": true,
+        "lua_hook": "OnHingedCabinetInteract",
+        "verb_label": "Interact"
+      }
+    }
+  ],
+  "children": [
+    {
+      "id": "cabinet_door",
+      "name": "Cabinet Door",
+      "active": true,
+      "components": [
+        {
+          "name": "Transform",
+          "type": "*engine.TransformComponent",
+          "details": {
+            "position": {
+              "x": -0.52,
+              "y": 0.0,
+              "z": 0.27
+            },
+            "rotation": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          }
+        },
+        {
+          "name": "Mesh",
+          "type": "*engine.MeshComponent",
+          "details": {
+            "file_path": "assets/models/furniture/cabinet_door.gltf"
+          }
+        },
+        {
+          "name": "MeshRenderable",
+          "type": "*engine.MeshRenderable",
+          "details": {
+            "visible": true,
+            "wireframe": false
+          }
+        },
+        {
+          "name": "Material",
+          "type": "*components.MaterialComponent",
+          "details": {
+            "material_id": "wood"
+          }
+        },
+        {
+          "name": "RigidBody",
+          "type": "*spatial.RigidBody",
+          "details": {
+            "body_type": 2,
+            "mass": 2.0,
+            "friction": 0.5,
+            "restitution": 0.02
+          }
+        }
+      ]
+    }
+  ]
+}

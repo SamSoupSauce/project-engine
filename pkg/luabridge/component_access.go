@@ -21,6 +21,7 @@ const (
 	luaPointLightTypeName      = "PointLight"
 	luaSpotLightTypeName       = "SpotLight"
 	luaMaterialTypeName        = "Material"
+	luaConstraintTypeName      = "Constraint"
 )
 
 // ComponentClass represents a Lua component class constant (e.g., Mesh, Transform, or custom Lua Component).
@@ -41,6 +42,7 @@ func (b *LuaBridge) registerComponentTypes() {
 	b.registerScriptComponentType()
 	b.registerLightComponentTypes()
 	b.registerMaterialComponentType()
+	b.registerConstraintComponentType()
 }
 
 func (b *LuaBridge) registerComponentClassGlobals() {
@@ -178,6 +180,7 @@ func (b *LuaBridge) registerComponentClassGlobals() {
 		{[]string{"PointLight", "PointLightComponent"}, "PointLight", "*components.PointLightComponent"},
 		{[]string{"SpotLight", "SpotLightComponent"}, "SpotLight", "*components.SpotLightComponent"},
 		{[]string{"Material", "MaterialComponent"}, "Material", "*components.MaterialComponent"},
+		{[]string{"Constraint", "ConstraintComponent"}, "Constraint", "*components.ConstraintComponent"},
 	}
 
 	for _, def := range classDefs {
@@ -214,6 +217,7 @@ func (b *LuaBridge) wrapBuiltinComponentMetatables() {
 		luaPointLightTypeName:      "PointLight",
 		luaSpotLightTypeName:       "SpotLight",
 		luaMaterialTypeName:        "Material",
+		luaConstraintTypeName:      "Constraint",
 	}
 
 	for mtName, canonName := range metatableToCanon {
@@ -769,6 +773,140 @@ func (b *LuaBridge) registerMaterialComponentType() {
 	}))
 }
 
+func (b *LuaBridge) registerConstraintComponentType() {
+	mt := b.L.NewTypeMetatable(luaConstraintTypeName)
+	methods := b.L.NewTable()
+	set := func(name string, fn lua.LGFunction) { b.L.SetField(methods, name, b.L.NewFunction(fn)) }
+	vecArg := func(L *lua.LState, idx int) engine.Vector3 {
+		if idx <= L.GetTop() {
+			if tbl, ok := L.Get(idx).(*lua.LTable); ok {
+				return tableToVec3(L, tbl)
+			}
+			if L.GetTop() >= idx+2 {
+				return engine.NewVector3(
+					float32(L.CheckNumber(idx)),
+					float32(L.CheckNumber(idx+1)),
+					float32(L.CheckNumber(idx+2)),
+				)
+			}
+		}
+		return engine.NewVector3(0, 0, 0)
+	}
+
+	set("SetPrismaticAxis", func(L *lua.LState) int {
+		checkConstraintComponent(L, 1).SetPrismaticAxis(vecArg(L, 2))
+		return 0
+	})
+	set("SetHingeAxis", func(L *lua.LState) int {
+		checkConstraintComponent(L, 1).SetHingeAxis(vecArg(L, 2))
+		return 0
+	})
+	set("SetAnchor", func(L *lua.LState) int {
+		checkConstraintComponent(L, 1).SetAnchor(vecArg(L, 2))
+		return 0
+	})
+	set("SetLimits", func(L *lua.LState) int {
+		checkConstraintComponent(L, 1).SetLimits(float32(L.CheckNumber(2)), float32(L.CheckNumber(3)))
+		return 0
+	})
+	set("SetFriction", func(L *lua.LState) int {
+		checkConstraintComponent(L, 1).SetFriction(float32(L.CheckNumber(2)))
+		return 0
+	})
+	set("SetBreakForce", func(L *lua.LState) int {
+		checkConstraintComponent(L, 1).SetBreakForce(float32(L.CheckNumber(2)))
+		return 0
+	})
+	set("SetBreakTorque", func(L *lua.LState) int {
+		checkConstraintComponent(L, 1).SetBreakTorque(float32(L.CheckNumber(2)))
+		return 0
+	})
+	set("Attach", func(L *lua.LState) int {
+		c := checkConstraintComponent(L, 1)
+		parent := checkGameObject(L, 2)
+		if err := c.Attach(parent); err != nil {
+			L.Push(lua.LFalse)
+			L.Push(lua.LString(err.Error()))
+			return 2
+		}
+		L.Push(lua.LTrue)
+		return 1
+	})
+	set("SetMotor", func(L *lua.LState) int {
+		checkConstraintComponent(L, 1).SetMotor(
+			L.CheckInt(2),
+			float32(L.CheckNumber(3)),
+			float32(L.CheckNumber(4)),
+		)
+		return 0
+	})
+	set("SetSpring", func(L *lua.LState) int {
+		checkConstraintComponent(L, 1).SetSpring(
+			float32(L.CheckNumber(2)),
+			float32(L.CheckNumber(3)),
+		)
+		return 0
+	})
+	set("Break", func(L *lua.LState) int {
+		L.Push(lua.LBool(checkConstraintComponent(L, 1).Break()))
+		return 1
+	})
+	set("IsBroken", func(L *lua.LState) int {
+		L.Push(lua.LBool(checkConstraintComponent(L, 1).IsBroken()))
+		return 1
+	})
+
+	b.L.SetField(mt, "__index", b.L.NewFunction(func(L *lua.LState) int {
+		c := checkConstraintComponent(L, 1)
+		key := L.CheckString(2)
+		if fn := L.GetField(methods, key); fn != lua.LNil {
+			L.Push(fn)
+			return 1
+		}
+		switch key {
+		case "kind", "Kind":
+			if c.Kind == spatial.JointHinge {
+				L.Push(lua.LString("hinge"))
+			} else {
+				L.Push(lua.LString("slider"))
+			}
+		case "axis", "Axis":
+			L.Push(vec3ToTable(L, c.Axis))
+		case "anchor", "Anchor":
+			L.Push(vec3ToTable(L, c.Anchor))
+		case "min_limit", "MinLimit":
+			L.Push(lua.LNumber(c.MinLimit))
+		case "max_limit", "MaxLimit":
+			L.Push(lua.LNumber(c.MaxLimit))
+		case "friction", "Friction", "max_friction", "MaxFriction":
+			L.Push(lua.LNumber(c.MaxFriction))
+		case "break_force", "BreakForce":
+			L.Push(lua.LNumber(c.BreakForce))
+		case "break_torque", "BreakTorque":
+			L.Push(lua.LNumber(c.BreakTorque))
+		case "motor_state", "MotorState":
+			L.Push(lua.LNumber(c.MotorState))
+		case "motor_target", "MotorTarget":
+			L.Push(lua.LNumber(c.MotorTarget))
+		case "motor_max_force", "MotorMaxForce":
+			L.Push(lua.LNumber(c.MotorMaxForce))
+		case "spring_frequency", "SpringFrequency":
+			L.Push(lua.LNumber(c.SpringFrequency))
+		case "spring_damping", "SpringDamping":
+			L.Push(lua.LNumber(c.SpringDamping))
+		case "broken", "Broken":
+			L.Push(lua.LBool(c.IsBroken()))
+		default:
+			L.Push(lua.LNil)
+		}
+		return 1
+	}))
+	b.L.SetField(mt, "__tostring", b.L.NewFunction(func(L *lua.LState) int {
+		L.Push(lua.LString("Constraint"))
+		return 1
+	}))
+}
+
 func resolveComponentAlias(name string) string {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "transform", "transformcomponent", "*engine.transformcomponent":
@@ -797,6 +935,8 @@ func resolveComponentAlias(name string) string {
 		return "SpotLight"
 	case "material", "materialcomponent", "*components.materialcomponent":
 		return "Material"
+	case "constraint", "constraintcomponent", "*components.constraintcomponent":
+		return "Constraint"
 	default:
 		return strings.TrimSpace(name)
 	}
@@ -830,6 +970,8 @@ func componentReflectType(name string) reflect.Type {
 		return reflect.TypeOf((*components.SpotLightComponent)(nil))
 	case "Material":
 		return reflect.TypeOf((*components.MaterialComponent)(nil))
+	case "Constraint":
+		return reflect.TypeOf((*components.ConstraintComponent)(nil))
 	default:
 		return nil
 	}
@@ -863,6 +1005,8 @@ func componentCanonicalName(comp engine.Component) string {
 		return "SpotLight"
 	case *components.MaterialComponent:
 		return "Material"
+	case *components.ConstraintComponent:
+		return "Constraint"
 	case *LuaComponent:
 		return c.TypeName
 	default:
@@ -907,6 +1051,9 @@ func pushEngineComponent(L *lua.LState, comp engine.Component) bool {
 		return true
 	case *components.MaterialComponent:
 		pushMaterialComponent(L, c)
+		return true
+	case *components.ConstraintComponent:
+		pushConstraintComponent(L, c)
 		return true
 	case *LuaComponent:
 		pushLuaComponent(L, c)
@@ -1233,4 +1380,24 @@ func pushMaterialComponent(L *lua.LState, m *components.MaterialComponent) {
 	ud.Value = m
 	L.SetMetatable(ud, L.GetTypeMetatable(luaMaterialTypeName))
 	L.Push(ud)
+}
+
+func pushConstraintComponent(L *lua.LState, c *components.ConstraintComponent) {
+	if c == nil {
+		L.Push(lua.LNil)
+		return
+	}
+	ud := L.NewUserData()
+	ud.Value = c
+	L.SetMetatable(ud, L.GetTypeMetatable(luaConstraintTypeName))
+	L.Push(ud)
+}
+
+func checkConstraintComponent(L *lua.LState, idx int) *components.ConstraintComponent {
+	ud := L.CheckUserData(idx)
+	if c, ok := ud.Value.(*components.ConstraintComponent); ok && c != nil {
+		return c
+	}
+	L.ArgError(idx, "Constraint expected")
+	return nil
 }

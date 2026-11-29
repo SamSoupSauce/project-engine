@@ -277,6 +277,118 @@ func (j *BreakableJoint) Break(pullDir engine.Vector3) JointBreakEvent {
 	return j.breakLocked(pullDir, j.LastForce, j.LastTorque)
 }
 
+// Destroy removes the underlying Jolt constraint without firing break events.
+// It is used by scene teardown so reloading a scene does not leak constraints.
+func (j *BreakableJoint) Destroy() {
+	if j == nil || j.World == nil {
+		return
+	}
+	w := j.World
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if j.constraint != nil && w.system != nil {
+		C.JPH_PhysicsSystem_RemoveConstraint(w.system, j.constraint)
+		C.JPH_Constraint_Destroy(j.constraint)
+		j.constraint = nil
+		j.rawSlider = nil
+		j.rawHinge = nil
+	}
+	for i, other := range w.joints {
+		if other == j {
+			w.joints = append(w.joints[:i], w.joints[i+1:]...)
+			break
+		}
+	}
+	j.Broken = true
+}
+
+// SetMotorState enables/disables the slider or hinge motor.
+func (j *BreakableJoint) SetMotorState(state int) {
+	if j == nil || j.World == nil || state < 0 {
+		return
+	}
+	j.World.mu.Lock()
+	defer j.World.mu.Unlock()
+	switch j.Kind {
+	case JointSlider:
+		if j.rawSlider != nil {
+			C.JPH_SliderConstraint_SetMotorState(j.rawSlider, C.JPH_MotorState(state))
+		}
+	case JointHinge:
+		if j.rawHinge != nil {
+			C.JPH_HingeConstraint_SetMotorState(j.rawHinge, C.JPH_MotorState(state))
+		}
+	}
+}
+
+// SetMotorMaxForce sets the motor force/torque limit for the active joint.
+func (j *BreakableJoint) SetMotorMaxForce(force float32) {
+	if j == nil || j.World == nil || force <= 0 {
+		return
+	}
+	j.World.mu.Lock()
+	defer j.World.mu.Unlock()
+	switch j.Kind {
+	case JointSlider:
+		if j.rawSlider != nil {
+			var settings C.JPH_MotorSettings
+			C.JPH_SliderConstraint_GetMotorSettings(j.rawSlider, &settings)
+			settings.maxForceLimit = C.float(force)
+			C.JPH_SliderConstraint_SetMotorSettings(j.rawSlider, &settings)
+		}
+	case JointHinge:
+		if j.rawHinge != nil {
+			var settings C.JPH_MotorSettings
+			C.JPH_HingeConstraint_GetMotorSettings(j.rawHinge, &settings)
+			settings.maxTorqueLimit = C.float(force)
+			C.JPH_HingeConstraint_SetMotorSettings(j.rawHinge, &settings)
+		}
+	}
+}
+
+// SetMotorTarget sets slider target position or hinge target angle.
+func (j *BreakableJoint) SetMotorTarget(target float32) {
+	if j == nil || j.World == nil {
+		return
+	}
+	j.World.mu.Lock()
+	defer j.World.mu.Unlock()
+	switch j.Kind {
+	case JointSlider:
+		if j.rawSlider != nil {
+			C.JPH_SliderConstraint_SetTargetPosition(j.rawSlider, C.float(target))
+		}
+	case JointHinge:
+		if j.rawHinge != nil {
+			C.JPH_HingeConstraint_SetTargetAngle(j.rawHinge, C.float(target))
+		}
+	}
+}
+
+// SetLimitsSpring applies a frequency/damping spring to the joint limit.
+func (j *BreakableJoint) SetLimitsSpring(frequency, damping float32) {
+	if j == nil || j.World == nil || frequency <= 0 {
+		return
+	}
+	j.World.mu.Lock()
+	defer j.World.mu.Unlock()
+	settings := C.JPH_SpringSettings{
+		mode:                 C.JPH_SpringMode_FrequencyAndDamping,
+		frequencyOrStiffness: C.float(frequency),
+		damping:              C.float(damping),
+	}
+	switch j.Kind {
+	case JointSlider:
+		if j.rawSlider != nil {
+			C.JPH_SliderConstraint_SetLimitsSpringSettings(j.rawSlider, &settings)
+		}
+	case JointHinge:
+		if j.rawHinge != nil {
+			C.JPH_HingeConstraint_SetLimitsSpringSettings(j.rawHinge, &settings)
+		}
+	}
+}
+
 func (j *BreakableJoint) capturePreSnapVelocitiesLocked() {
 	if j == nil || j.World == nil || j.World.bodyIface == nil || j.ChildBody == nil || j.ChildBody.BodyID == InvalidBodyID {
 		return

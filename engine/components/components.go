@@ -402,17 +402,23 @@ func (r *RigidBodyComponent) BodyID() uint32 {
 
 // ConstraintComponent exposes 1D slider (prismatic) and revolute (hinge) joints with runtime break limits.
 type ConstraintComponent struct {
-	Owner        *engine.GameObject
-	World        *spatial.PhysicsWorld
-	Joint        *spatial.BreakableJoint
-	Kind         spatial.JointKind
-	Axis         engine.Vector3
-	Anchor       engine.Vector3
-	MinLimit     float32
-	MaxLimit     float32
-	BreakForce   float32
-	BreakTorque  float32
-	OnJointBreak func(child, parent *engine.GameObject, pullVec engine.Vector3)
+	Owner           *engine.GameObject
+	World           *spatial.PhysicsWorld
+	Joint           *spatial.BreakableJoint
+	Kind            spatial.JointKind
+	Axis            engine.Vector3
+	Anchor          engine.Vector3
+	MinLimit        float32
+	MaxLimit        float32
+	MaxFriction     float32
+	BreakForce      float32
+	BreakTorque     float32
+	MotorState      int
+	MotorTarget     float32
+	MotorMaxForce   float32
+	SpringFrequency float32
+	SpringDamping   float32
+	OnJointBreak    func(child, parent *engine.GameObject, pullVec engine.Vector3)
 }
 
 func NewConstraintComponent(world *spatial.PhysicsWorld) *ConstraintComponent {
@@ -425,7 +431,13 @@ func NewConstraintComponent(world *spatial.PhysicsWorld) *ConstraintComponent {
 
 func (c *ConstraintComponent) Init(owner *engine.GameObject) { c.Owner = owner }
 func (c *ConstraintComponent) Update(_ float32)              {}
-func (c *ConstraintComponent) Destroy()                      { c.Owner = nil; c.Joint = nil }
+func (c *ConstraintComponent) Destroy() {
+	if c.Joint != nil {
+		c.Joint.Destroy()
+	}
+	c.Owner = nil
+	c.Joint = nil
+}
 
 func (c *ConstraintComponent) SetPrismaticAxis(axis engine.Vector3) {
 	c.Kind = spatial.JointSlider
@@ -437,9 +449,36 @@ func (c *ConstraintComponent) SetHingeAxis(axis engine.Vector3) {
 	c.Axis = axis
 }
 
+func (c *ConstraintComponent) SetAnchor(anchor engine.Vector3) {
+	c.Anchor = anchor
+}
+
 func (c *ConstraintComponent) SetLimits(minLim, maxLim float32) {
 	c.MinLimit = minLim
 	c.MaxLimit = maxLim
+}
+
+func (c *ConstraintComponent) SetFriction(friction float32) {
+	c.MaxFriction = friction
+}
+
+func (c *ConstraintComponent) SetMotor(state int, target, maxForce float32) {
+	c.MotorState = state
+	c.MotorTarget = target
+	c.MotorMaxForce = maxForce
+	if c.Joint != nil {
+		c.Joint.SetMotorState(state)
+		c.Joint.SetMotorMaxForce(maxForce)
+		c.Joint.SetMotorTarget(target)
+	}
+}
+
+func (c *ConstraintComponent) SetSpring(frequency, damping float32) {
+	c.SpringFrequency = frequency
+	c.SpringDamping = damping
+	if c.Joint != nil {
+		c.Joint.SetLimitsSpring(frequency, damping)
+	}
 }
 
 func (c *ConstraintComponent) SetBreakForce(force float32) {
@@ -468,6 +507,11 @@ func (c *ConstraintComponent) Attach(parentObj *engine.GameObject) error {
 				rbc.EnsureBody()
 			}
 			childRB = rbc.Body
+		}
+	}
+	if childRB == nil {
+		if raw := c.Owner.GetComponent(reflect.TypeOf((*spatial.RigidBody)(nil))); raw != nil {
+			childRB, _ = raw.(*spatial.RigidBody)
 		}
 	}
 	if parentObj != nil {
@@ -500,11 +544,20 @@ func (c *ConstraintComponent) Attach(parentObj *engine.GameObject) error {
 		Axis:        c.Axis,
 		MinLimit:    c.MinLimit,
 		MaxLimit:    c.MaxLimit,
+		MaxFriction: c.MaxFriction,
 		BreakForce:  c.BreakForce,
 		BreakTorque: c.BreakTorque,
 	})
 	if err != nil {
 		return err
+	}
+	if c.MotorState > 0 {
+		joint.SetMotorState(c.MotorState)
+		joint.SetMotorMaxForce(c.MotorMaxForce)
+		joint.SetMotorTarget(c.MotorTarget)
+	}
+	if c.SpringFrequency > 0 {
+		joint.SetLimitsSpring(c.SpringFrequency, c.SpringDamping)
 	}
 	joint.OnBreak = func(ev spatial.JointBreakEvent) {
 		if c.OnJointBreak != nil {
@@ -517,6 +570,14 @@ func (c *ConstraintComponent) Attach(parentObj *engine.GameObject) error {
 
 func (c *ConstraintComponent) IsBroken() bool {
 	return c.Joint != nil && c.Joint.Broken
+}
+
+func (c *ConstraintComponent) Break() bool {
+	if c.Joint == nil || c.Joint.Broken {
+		return false
+	}
+	c.Joint.Break(engine.NewVector3(0, 0, 0))
+	return c.Joint.Broken
 }
 
 // HazardConfig holds Lua/Go parameters passed to HazardComponent.Configure.

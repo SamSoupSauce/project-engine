@@ -99,6 +99,47 @@ func (b *LuaBridge) registerEngineDataAPIs() {
 		pushGameObject(L, obj)
 		return 1
 	}))
+
+	// Clear destroys every runtime child of the bound scene without destroying
+	// the scene root, so a boot script can rebuild the scene from scratch.
+	b.L.SetField(tbl, "Clear", b.L.NewFunction(func(L *lua.LState) int {
+		b.dataMu.RLock()
+		scene := b.scene
+		b.dataMu.RUnlock()
+		if scene == nil || scene.Root == nil {
+			L.Push(lua.LFalse)
+			return 1
+		}
+		children := append([]*engine.GameObject(nil), scene.Root.Children...)
+		for _, child := range children {
+			b.destroyLuaGameObject(child)
+		}
+		L.Push(lua.LTrue)
+		return 1
+	}))
+
+	// Reload clears the scene and invokes the supplied builder function.
+	// The builder is responsible for creating the content it needs.
+	b.L.SetField(tbl, "Reload", b.L.NewFunction(func(L *lua.LState) int {
+		builder := L.CheckFunction(1)
+		b.dataMu.RLock()
+		scene := b.scene
+		b.dataMu.RUnlock()
+		if scene == nil || scene.Root == nil {
+			L.Push(lua.LFalse)
+			return 1
+		}
+		children := append([]*engine.GameObject(nil), scene.Root.Children...)
+		for _, child := range children {
+			b.destroyLuaGameObject(child)
+		}
+		L.Push(builder)
+		if err := L.PCall(0, 0, nil); err != nil {
+			L.RaiseError("scene reload: %v", err)
+		}
+		L.Push(lua.LTrue)
+		return 1
+	}))
 }
 
 func (b *LuaBridge) destroyLuaGameObject(obj *engine.GameObject) {

@@ -1,23 +1,119 @@
--- Kitchen-sink scene bootstrap: all content kinds come from JSON + Lua.
+-- Kitchen-sink scene boot: every prop is instantiated at runtime through the
+-- generic prefab/constraint APIs. There is no baked scene entity list here.
 local lamp = dofile(workspace_paths().scripts .. "/props/lamp.lua")
 
 local KitchenSink = {}
+local desk_lamp = nil
+local breakable = nil
 
-local SHOWCASE = {
-    { id = "rainbow_cube", position = { -1.8, 0.95, 0.2 } },
-    { id = "kitchen_toaster", position = { -0.4, 0.55, 0.5 } },
-    { id = "lamp_ceramic", position = { 0.9, 0.55, 0.5 } },
-    { id = "nightstand_drawer", position = { 2.2, 0.55, 0.5 } },
-}
+local function child_by_id(root, id)
+    if root == nil then return nil end
+    for _, child in ipairs(root:GetChildren()) do
+        if child.id == id or child.name == id then
+            return child
+        end
+    end
+    return nil
+end
 
-function KitchenSink.spawn_showcase()
-    local roots = {}
-    for _, spot in ipairs(SHOWCASE) do
-        roots[#roots + 1] = spawn_prefab("showcase/" .. spot.id, {
-            id = spot.id,
-            position = spot.position,
+local function add_constraint(obj, parent, opts)
+    if obj == nil or parent == nil then return nil end
+    local constraint = obj:AddComponent("Constraint", opts)
+    if constraint == nil then return nil end
+    local ok, err = constraint:Attach(parent)
+    if ok ~= true then
+        print("[KitchenSink] constraint attach failed: " .. tostring(err))
+        return nil
+    end
+    return constraint
+end
+
+local function spawn_side_table()
+    local root = Engine.Instantiate("furniture/side_table_01", {
+        id = "side_table_demo",
+        position = { 1.8, 0.0, -0.6 },
+    })
+    local drawer = child_by_id(root, "Top Drawer")
+    add_constraint(drawer, root, {
+        kind = "slider",
+        axis = { 0, 0, 1 },
+        min_limit = 0,
+        max_limit = 0.35,
+        friction = 0.2,
+    })
+    return root
+end
+
+local function spawn_cabinet()
+    local root = Engine.Instantiate("furniture/cabinet_01", {
+        id = "hinged_cabinet",
+        position = { -2.4, 0.0, -0.2 },
+    })
+    local door = child_by_id(root, "Cabinet Door")
+    if door ~= nil then
+        local wp = door:GetWorldTransform().position
+        add_constraint(door, root, {
+            kind = "hinge",
+            axis = { 0, 1, 0 },
+            anchor = { x = wp.x, y = wp.y + 0.76, z = wp.z },
+            min_limit = -1.25,
+            max_limit = 0.0,
+            friction = 0.15,
+            spring_frequency = 1.8,
+            spring_damping = 0.35,
         })
     end
+    return root
+end
+
+local function spawn_breakable()
+    local root = Engine.Instantiate("furniture/breakable_01", {
+        id = "breakable_assembly",
+        position = { 2.5, 0.0, -0.8 },
+    })
+    local panel = child_by_id(root, "Breakable Panel")
+    breakable = add_constraint(panel, root, {
+        kind = "slider",
+        axis = { 0, 0, 1 },
+        min_limit = -0.05,
+        max_limit = 0.05,
+        break_force = 8.0,
+        break_torque = 2.0,
+    })
+    return root
+end
+
+local function spawn_desk_lamp()
+    desk_lamp = lamp.spawn({
+        body = "lamp_table_ceramic",
+        id = "desk_lamp",
+        position = { 1.35, 0.55, 0.5 },
+    })
+    if desk_lamp ~= nil then
+        desk_lamp:AddComponent("InteractiveComponent", "Desk Lamp", false)
+    end
+    return desk_lamp
+end
+
+function KitchenSink.spawn_showcase()
+    -- Explicit spawn sequence: each prop runs its real prefab/Lua lifecycle.
+    local roots = {}
+    roots[#roots + 1] = Engine.Instantiate("showcase/rainbow_cube", {
+        id = "rainbow_cube",
+        position = { -1.8, 0.95, 0.2 },
+    })
+    roots[#roots + 1] = Engine.Instantiate("showcase/kitchen_toaster", {
+        id = "kitchen_toaster",
+        position = { -0.4, 0.55, 0.5 },
+    })
+    roots[#roots + 1] = Engine.Instantiate("showcase/lamp_ceramic", {
+        id = "lamp_ceramic",
+        position = { 0.9, 0.55, 0.5 },
+    })
+    roots[#roots + 1] = Engine.Instantiate("showcase/nightstand_drawer", {
+        id = "nightstand_drawer",
+        position = { 2.2, 0.55, 0.5 },
+    })
     return roots
 end
 
@@ -31,6 +127,54 @@ end
 
 function KitchenSink.spawn_random_lamp()
     return SpawnRandomLamp()
+end
+
+-- Full scene build from the scene's foundational state. This is the function
+-- passed to Engine.Reload by tooling and tests.
+function SpawnKitchenSink()
+    local roots = KitchenSink.spawn_showcase()
+    roots[#roots + 1] = spawn_side_table()
+    roots[#roots + 1] = spawn_cabinet()
+    roots[#roots + 1] = spawn_breakable()
+    roots[#roots + 1] = spawn_desk_lamp()
+    local lampRoots = SpawnLamps()
+    for _, root in ipairs(lampRoots or {}) do
+        roots[#roots + 1] = root
+    end
+    return roots
+end
+
+-- Stable scene-boot entry point consumed by InitSceneScript.
+function SpawnScene()
+    return SpawnKitchenSink()
+end
+
+function ToggleDeskLamp()
+    if desk_lamp == nil then return false end
+    local changed = false
+    for _, child in ipairs(desk_lamp:GetChildren()) do
+        local light = child:GetComponent("PointLight")
+        if light ~= nil then
+            light:SetEnabled(not light:IsEnabled())
+            changed = true
+        end
+    end
+    return changed
+end
+
+function BreakBreakable()
+    if breakable == nil then return false end
+    return breakable:Break()
+end
+
+function OnHingedCabinetInteract(self)
+    -- Doors keep their constraint; this hook exists so the prefab contract is
+    -- observable from Lua and can be extended without Go changes.
+    print("[KitchenSink] cabinet interaction: " .. tostring(self.id))
+end
+
+function ReloadKitchenSink()
+    return Engine.Reload(SpawnKitchenSink)
 end
 
 return KitchenSink

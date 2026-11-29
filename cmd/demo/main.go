@@ -37,6 +37,8 @@ type demoServerOptions struct {
 	Address      string
 	Token        string
 	TileMap      string
+	Scene        string
+	Ticks        int
 }
 
 type propBrowserAdapter struct {
@@ -102,6 +104,8 @@ func parseDemoServerFlags(args []string) (demoServerOptions, error) {
 	fs.StringVar(&opts.Address, "address", luabridge.DefaultAgentServerAddress, "Bind address for agent bridge server")
 	fs.StringVar(&opts.Token, "token", "", "Required authentication token when --serve or --tunnel is enabled (may be empty)")
 	fs.StringVar(&opts.TileMap, "tilemap", "", "Override the tile map path (relative to workspace root or absolute)")
+	fs.StringVar(&opts.Scene, "scene", "", "Scene boot script name under scripts/scenes (default: kitchen_sink when omitted)")
+	fs.IntVar(&opts.Ticks, "ticks", 0, "Run exactly N fixed scene ticks then exit (headless validation)")
 	if err := fs.Parse(args); err != nil {
 		return opts, err
 	}
@@ -148,6 +152,20 @@ func runHeadlessLoop(ctx context.Context, scene engine.Scene, interval time.Dura
 		case <-ticker.C:
 			scene.Update(float32(interval.Seconds()))
 		}
+	}
+}
+
+// runHeadlessTicks drives a deterministic fixed number of scene updates and
+// unloads the scene, which makes runtime instantiation failures fail fast.
+func runHeadlessTicks(scene engine.Scene, ticks int) {
+	if scene == nil || ticks <= 0 {
+		return
+	}
+	scene.Init()
+	defer scene.Unload()
+	dt := float32(defaultHeadlessTickInterval.Seconds())
+	for i := 0; i < ticks; i++ {
+		scene.Update(dt)
 	}
 }
 
@@ -254,15 +272,7 @@ func runDemo(ctx context.Context, opts demoServerOptions) error {
 		defer luabridge.SetActiveLifecycleWorker(nil)
 
 		bridge.PrefabEditor().SetPhysicsWorld(scene.physicsWorld)
-		spawnPos := engine.NewVector3(1.8, 0, -0.6)
-		if _, spawnErr := bridge.PrefabEditor().SpawnPrefabObject("furniture/side_table_01", luabridge.PrefabSpawnOptions{
-			ID:       "side_table_demo",
-			Position: &spawnPos,
-			AutoAdd:  true,
-		}); spawnErr != nil {
-			log.Printf("side table prefab: %v", spawnErr)
-		}
-		scene.InitLampScript(bridge)
+		scene.InitSceneScript(bridge, opts.Scene)
 
 		var registerPropsOnce sync.Once
 		scene.AddPreTickHook(func(int) {
@@ -521,6 +531,10 @@ func runDemo(ctx context.Context, opts demoServerOptions) error {
 	}
 
 	if opts.Headless {
+		if opts.Ticks > 0 {
+			runHeadlessTicks(scene, opts.Ticks)
+			return nil
+		}
 		log.Printf("[Headless] Running without a window; scene ticks and agent bridge are active. Press Ctrl+C to stop.")
 		runHeadlessLoop(ctx, scene, 0)
 		return nil

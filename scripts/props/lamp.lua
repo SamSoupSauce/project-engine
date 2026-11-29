@@ -68,16 +68,11 @@ function Lamp.spawn(opts)
 end
 
 function Lamp.spawn_defaults()
-    local roots = {}
-    local slots = {
-        { body = "lamp_table_ceramic", position = { -3.35, 0.55, 0.5 } },
-        { body = "lamp_floor_steel", position = { 3.45, 0.55, 0.5 } },
-        { body = "lamp_pendant_brass", position = { 0.2, 2.45, -1.8 } },
+    return {
+        Lamp.spawn({ body = "lamp_table_ceramic", position = { -3.35, 0.55, 0.5 } }),
+        Lamp.spawn({ body = "lamp_floor_steel", position = { 3.45, 0.55, 0.5 } }),
+        Lamp.spawn({ body = "lamp_pendant_brass", position = { 0.2, 2.45, -1.8 } }),
     }
-    for _, slot in ipairs(slots) do
-        roots[#roots + 1] = Lamp.spawn({ body = slot.body, position = slot.position })
-    end
-    return roots
 end
 
 function Lamp.spawn_random(previous)

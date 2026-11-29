@@ -1238,6 +1238,9 @@ func (b *LuaBridge) registerPrefabAPIs() {
 	})
 	b.L.SetGlobal("spawn_prefab", spawnPrefabFn)
 	b.L.SetGlobal("instantiate_prefab", spawnPrefabFn)
+	if engineTbl, ok := b.L.GetGlobal("Engine").(*lua.LTable); ok && engineTbl != nil {
+		b.L.SetField(engineTbl, "Instantiate", spawnPrefabFn)
+	}
 
 	b.L.SetGlobal("delete_prefab", b.L.NewFunction(func(L *lua.LState) int {
 		target := L.CheckString(1)
