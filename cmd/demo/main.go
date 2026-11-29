@@ -10,14 +10,18 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"reflect"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/AllenDang/cimgui-go/imgui"
 	"github.com/SamSoupSauce/project-engine/engine"
+	"github.com/SamSoupSauce/project-engine/engine/spatial"
 	"github.com/SamSoupSauce/project-engine/pkg/luabridge"
 	"github.com/SamSoupSauce/project-engine/pkg/materials"
+	lifecycle "github.com/SamSoupSauce/project-engine/pkg/physics"
 	"github.com/go-gl/glfw/v3.3/glfw"
 )
 
@@ -239,6 +243,31 @@ func runDemo(ctx context.Context, opts demoServerOptions) error {
 	bridge.RegisterGameObject("hud_accent", scene.hudBarObj)
 	bridge.RegisterGameObject("hud_status", scene.hudStatusObj)
 	bridge.RegisterGameObject("hud_crosshair", scene.crosshair)
+
+	if scene.physicsWorld != nil {
+		_, bodyIface := scene.physicsWorld.NativePointers()
+		lifecycleExec := lifecycle.NewSpatialExecutor(scene.physicsWorld)
+		lifecycleWorker := lifecycle.NewTrickleWorkerWithExecutor(bodyIface, 2048, 1, lifecycleExec)
+		bridge.SetLifecycleWorker(lifecycleWorker)
+		luabridge.SetActiveLifecycleWorker(lifecycleWorker)
+		defer luabridge.SetActiveLifecycleWorker(nil)
+
+		var registerPropsOnce sync.Once
+		scene.AddPreTickHook(func(int) {
+			registerPropsOnce.Do(func() {
+				rbType := reflect.TypeOf((*spatial.RigidBody)(nil))
+				for id, obj := range scene.propObjects {
+					if obj == nil {
+						continue
+					}
+					if rb, ok := obj.GetComponent(rbType).(*spatial.RigidBody); ok && rb != nil {
+						lifecycleExec.RegisterBody(lifecycle.EntityID(id), rb)
+					}
+				}
+			})
+			lifecycleWorker.ProcessBudget()
+		})
+	}
 
 	console := luabridge.NewConsole(bridge)
 	console.BindScene(scene.BaseScene)

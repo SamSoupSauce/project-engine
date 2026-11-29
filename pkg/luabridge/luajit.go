@@ -182,6 +182,10 @@ func NewLuaJITBridge() (*LuaJITBridge, error) {
 		C.lua_close(L)
 		return nil, fmt.Errorf("luabridge: failed registering theme ffi.cdef: %w", err)
 	}
+	if err := b.RegisterLifecycleFFI(); err != nil {
+		C.lua_close(L)
+		return nil, fmt.Errorf("luabridge: failed registering lifecycle ffi: %w", err)
+	}
 	return b, nil
 }
 
@@ -248,6 +252,26 @@ func (b *LuaJITBridge) DoString(code string) error {
 	}
 	C.lua_settop(b.L, 0)
 	return nil
+}
+
+// GetGlobalNumber reads a numeric LuaJIT global. The bool is false when the
+// global is absent or not a number.
+func (b *LuaJITBridge) GetGlobalNumber(name string) (float64, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.L == nil {
+		return 0, false
+	}
+	cName := C.CString(name)
+	defer C.free(unsafe.Pointer(cName))
+	C.lua_getfield(b.L, C.int(-10002), cName) // LUA_GLOBALSINDEX
+	if C.lua_type(b.L, -1) != C.int(3) {      // LUA_TNUMBER
+		C.lua_settop(b.L, -2)
+		return 0, false
+	}
+	value := float64(C.lua_tonumber(b.L, -1))
+	C.lua_settop(b.L, -2)
+	return value, true
 }
 
 // DoFile loads and executes a Lua file from disk in the LuaJIT VM.

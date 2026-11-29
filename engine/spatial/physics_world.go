@@ -490,6 +490,30 @@ func (w *PhysicsWorld) GetBody(id string) engine.PhysicsBodyHandle {
 	return rb
 }
 
+// GetBodyByID looks up a registered RigidBody by its Jolt BodyID.
+func (w *PhysicsWorld) GetBodyByID(bodyID uint32) *RigidBody {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.bodies[bodyID]
+}
+
+// IsBodyAdded reports whether bodyID is currently present in the Jolt body table.
+func (w *PhysicsWorld) IsBodyAdded(bodyID uint32) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed || w.bodyIface == nil || bodyID == InvalidBodyID {
+		return false
+	}
+	return bool(C.JPH_BodyInterface_IsAdded(w.bodyIface, C.JPH_BodyID(bodyID)))
+}
+
+// UnregisterSyncTarget removes a raw Jolt BodyID from transform synchronization.
+func (w *PhysicsWorld) UnregisterSyncTarget(bodyID uint32) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	delete(w.syncTargets, bodyID)
+}
+
 // RegisterSyncTarget links a raw Jolt BodyID to an engine.GameObject so its Transform
 // (and any child Renderables) stays synchronized after every physics step.
 func (w *PhysicsWorld) RegisterSyncTarget(bodyID uint32, target *engine.GameObject) {

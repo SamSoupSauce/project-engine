@@ -447,6 +447,63 @@ func (rb *RigidBody) SetVelocity(vel engine.Vector3) {
 	C.Jolt_SetVelocityVec3(unsafe.Pointer(iface), C.uint32_t(rb.BodyID), &jv)
 }
 
+// GetAngularVelocity returns the current Jolt angular velocity.
+func (rb *RigidBody) GetAngularVelocity() engine.Vector3 {
+	if rb.World == nil || rb.BodyID == InvalidBodyID {
+		return engine.Vector3{}
+	}
+	rb.World.mu.Lock()
+	iface := rb.World.bodyIface
+	rb.World.mu.Unlock()
+	if iface == nil {
+		return engine.Vector3{}
+	}
+	var vel C.JPH_Vec3
+	C.JPH_BodyInterface_GetAngularVelocity(iface, C.JPH_BodyID(rb.BodyID), &vel)
+	return engine.NewVector3(float32(vel.x), float32(vel.y), float32(vel.z))
+}
+
+// SetAngularVelocity assigns angular velocity directly on the Jolt body.
+func (rb *RigidBody) SetAngularVelocity(vel engine.Vector3) {
+	if rb.World == nil || rb.BodyID == InvalidBodyID {
+		return
+	}
+	rb.World.mu.Lock()
+	iface := rb.World.bodyIface
+	rb.World.mu.Unlock()
+	if iface == nil {
+		return
+	}
+	jv := C.JPH_Vec3{x: C.float(vel.X), y: C.float(vel.Y), z: C.float(vel.Z)}
+	C.JPH_BodyInterface_SetAngularVelocity(iface, C.JPH_BodyID(rb.BodyID), &jv)
+}
+
+// Activate wakes a Jolt body without recreating or destroying it.
+func (rb *RigidBody) Activate() {
+	if rb.World == nil || rb.BodyID == InvalidBodyID {
+		return
+	}
+	rb.World.mu.Lock()
+	iface := rb.World.bodyIface
+	rb.World.mu.Unlock()
+	if iface != nil {
+		C.JPH_BodyInterface_ActivateBody(iface, C.JPH_BodyID(rb.BodyID))
+	}
+}
+
+// Deactivate puts a Jolt body to sleep without recreating or destroying it.
+func (rb *RigidBody) Deactivate() {
+	if rb.World == nil || rb.BodyID == InvalidBodyID {
+		return
+	}
+	rb.World.mu.Lock()
+	iface := rb.World.bodyIface
+	rb.World.mu.Unlock()
+	if iface != nil {
+		C.JPH_BodyInterface_DeactivateBody(iface, C.JPH_BodyID(rb.BodyID))
+	}
+}
+
 // AddImpulse applies an instantaneous linear impulse to the Jolt body.
 func (rb *RigidBody) AddImpulse(impulse engine.Vector3) {
 	if rb.World == nil || rb.BodyID == InvalidBodyID {

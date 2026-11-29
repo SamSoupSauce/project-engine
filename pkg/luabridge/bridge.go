@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/SamSoupSauce/project-engine/engine"
+	lifecycle "github.com/SamSoupSauce/project-engine/pkg/physics"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -40,6 +41,7 @@ type LuaBridge struct {
 	prefabService     *PrefabService
 	tileMapService    *TileMapService
 	propService       *PropService
+	lifecycleWorker   *lifecycle.TrickleWorker
 	shell             *ShellRegistry
 	workspacePaths    *engine.ResolvedWorkspacePaths
 	activeExecCtx     *ExecutionContext
@@ -84,6 +86,7 @@ func NewLuaBridge() *LuaBridge {
 	bridge.tileMapService.registerLuaAPIs()
 	bridge.propService = NewPropService(bridge)
 	bridge.propService.registerPropLuaAPIs()
+	bridge.registerLifecycleLuaAPIs()
 	return bridge
 }
 
