@@ -203,6 +203,27 @@ def shade_industrial():
     write_gltf("lamp_shade_metal_industrial", m, (0.32, 0.35, 0.38), "metal_steel")
 
 
+def shade_cone():
+    m = MeshBuilder()
+    m.frustum(0, 0, 0.0, -0.25, 0.07, 0.19, 32, caps=False)
+    m.cylinder(0, 0, -0.26, -0.25, 0.19, 32)
+    write_gltf("lamp_shade_cone_black", m, (0.09, 0.10, 0.12), "metal_steel")
+
+
+def shade_drum():
+    m = MeshBuilder()
+    m.frustum(0, 0, 0.0, -0.24, 0.20, 0.24, 32, caps=False)
+    m.cylinder(0, 0, -0.25, -0.24, 0.24, 32)
+    write_gltf("lamp_shade_drum_cream", m, (0.96, 0.86, 0.64), "cloth")
+
+
+def shade_globe():
+    m = MeshBuilder()
+    m.sphere((0, -0.17, 0), 0.18, rings=16, segments=24)
+    m.cylinder(0, 0, -0.02, 0.0, 0.055, 20)
+    write_gltf("lamp_shade_globe_frosted", m, (0.88, 0.94, 1.0), "glass")
+
+
 def bulb_warm():
     m = MeshBuilder()
     m.sphere((0, 0, 0), 0.058)
@@ -232,6 +253,9 @@ if __name__ == "__main__":
     shade_small()
     shade_wide()
     shade_industrial()
+    shade_cone()
+    shade_drum()
+    shade_globe()
     bulb_warm()
     bulb_clear()
     bulb_globe()

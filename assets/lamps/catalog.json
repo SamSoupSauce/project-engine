@@ -45,7 +45,8 @@
       "model": "assets/models/props/lamp_shade_linen_small.gltf",
       "material": "cloth",
       "tags": ["lamp_shade_small"],
-      "scale": [1.0, 1.0, 1.0]
+      "scale": [1.0, 1.0, 1.0],
+      "color": [0.88, 0.81, 0.66]
     },
     {
       "id": "lamp_shade_linen_wide",
@@ -53,7 +54,8 @@
       "model": "assets/models/props/lamp_shade_linen_wide.gltf",
       "material": "cloth",
       "tags": ["lamp_shade_medium"],
-      "scale": [1.0, 1.0, 1.0]
+      "scale": [1.0, 1.0, 1.0],
+      "color": [0.94, 0.88, 0.76]
     },
     {
       "id": "lamp_shade_metal_industrial",
@@ -61,7 +63,35 @@
       "model": "assets/models/props/lamp_shade_metal_industrial.gltf",
       "material": "metal_steel",
       "tags": ["lamp_shade_large"],
-      "scale": [1.0, 1.0, 1.0]
+      "scale": [1.0, 1.0, 1.0],
+      "color": [0.32, 0.35, 0.38]
+    },
+    {
+      "id": "lamp_shade_cone_black",
+      "display_name": "Black Cone Shade",
+      "model": "assets/models/props/lamp_shade_cone_black.gltf",
+      "material": "metal_steel",
+      "tags": ["lamp_shade_small", "lamp_shade_medium"],
+      "scale": [1.0, 1.0, 1.0],
+      "color": [0.09, 0.1, 0.12]
+    },
+    {
+      "id": "lamp_shade_drum_cream",
+      "display_name": "Cream Drum Shade",
+      "model": "assets/models/props/lamp_shade_drum_cream.gltf",
+      "material": "cloth",
+      "tags": ["lamp_shade_medium", "lamp_shade_large"],
+      "scale": [1.0, 1.0, 1.0],
+      "color": [0.96, 0.86, 0.64]
+    },
+    {
+      "id": "lamp_shade_globe_frosted",
+      "display_name": "Frosted Globe Shade",
+      "model": "assets/models/props/lamp_shade_globe_frosted.gltf",
+      "material": "glass",
+      "tags": ["lamp_shade_small", "lamp_shade_medium"],
+      "scale": [1.0, 1.0, 1.0],
+      "color": [0.88, 0.94, 1.0]
     }
   ],
   "bulbs": [

@@ -44,13 +44,14 @@ type LampBody struct {
 
 // LampPart is a mountable shade or bulb.
 type LampPart struct {
-	ID          string     `json:"id"`
-	DisplayName string     `json:"display_name"`
-	Model       string     `json:"model"`
-	Material    string     `json:"material,omitempty"`
-	Tags        []string   `json:"tags"`
-	Scale       [3]float32 `json:"scale,omitempty"`
-	Light       *LampLight `json:"light,omitempty"`
+	ID          string      `json:"id"`
+	DisplayName string      `json:"display_name"`
+	Model       string      `json:"model"`
+	Material    string      `json:"material,omitempty"`
+	Tags        []string    `json:"tags"`
+	Scale       [3]float32  `json:"scale,omitempty"`
+	Color       *[3]float32 `json:"color,omitempty"`
+	Light       *LampLight  `json:"light,omitempty"`
 }
 
 // LampCatalog is the on-disk lamp part library.
@@ -121,6 +122,9 @@ func (c *LampCatalog) Validate() error {
 		if strings.TrimSpace(p.Model) == "" || len(p.Tags) == 0 {
 			return fmt.Errorf("shade %q needs model and tags", p.ID)
 		}
+		if err := validatePartColor(p); err != nil {
+			return err
+		}
 	}
 	for i := range c.Bulbs {
 		p := &c.Bulbs[i]
@@ -130,8 +134,23 @@ func (c *LampCatalog) Validate() error {
 		if strings.TrimSpace(p.Model) == "" || len(p.Tags) == 0 {
 			return fmt.Errorf("bulb %q needs model and tags", p.ID)
 		}
+		if err := validatePartColor(p); err != nil {
+			return err
+		}
 		if p.Light != nil && (p.Light.Intensity < 0 || p.Light.Range < 0) {
 			return fmt.Errorf("bulb %q has negative light values", p.ID)
+		}
+	}
+	return nil
+}
+
+func validatePartColor(p *LampPart) error {
+	if p == nil || p.Color == nil {
+		return nil
+	}
+	for _, c := range *p.Color {
+		if c < 0 || c > 1 {
+			return fmt.Errorf("part %q color channel %v is outside 0..1", p.ID, c)
 		}
 	}
 	return nil
@@ -229,6 +248,7 @@ type LampBuildOptions struct {
 	Position     engine.Vector3
 	Rotation     engine.Vector3
 	Scale        engine.Vector3
+	ShadeTint    *[3]float32
 	Scene        interface{ AddObject(*engine.GameObject) }
 	World        *spatial.PhysicsWorld
 	AssetRoot    string
@@ -273,6 +293,7 @@ func (c *LampCatalog) Node() *Node {
 			Material: p.Material,
 			Tags:     p.Tags,
 			Scale:    p.Scale,
+			Tint:     p.Color,
 		})
 	}
 	bulbNode := &Node{ID: "bulb"}
@@ -379,6 +400,9 @@ func (c *LampCatalog) Build(bodyID, shadeID, bulbID string, opts LampBuildOption
 		BodySpec:  body,
 		ShadeSpec: shade,
 		BulbSpec:  bulb,
+	}
+	if opts.ShadeTint != nil && out.Shade != nil {
+		setObjectTint(out.Shade, *opts.ShadeTint)
 	}
 	if out.Bulb != nil {
 		for _, c := range out.Bulb.Components {

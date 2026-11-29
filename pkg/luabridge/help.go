@@ -215,8 +215,8 @@ var componentDocs = map[string]componentDoc{
 		Name:        "Material",
 		GoType:      "*components.MaterialComponent",
 		Description: "Read-only view of a catalog material; drives tint, density, friction, and gameplay tags.",
-		Fields:      []string{"material_id, density, friction, fuel_value, roughness, metallic, display_name"},
-		Methods:     []string{"GetID() -> string", "GetDensity() -> float", "GetFriction() -> float", "GetFuelValue() -> float", "HasTag(tag) -> bool", "GetTint() -> r,g,b"},
+		Fields:      []string{"material_id, density, friction, fuel_value, roughness, metallic, display_name, tint, has_tint"},
+		Methods:     []string{"GetID() -> string", "GetDensity() -> float", "GetFriction() -> float", "GetFuelValue() -> float", "HasTag(tag) -> bool", "GetTint() -> r,g,b", "SetTint(r,g,b)", "ClearTint()"},
 	},
 	"Drawer": {
 		Name:        "Drawer",

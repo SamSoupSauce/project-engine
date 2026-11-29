@@ -13,6 +13,8 @@ type MaterialComponent struct {
 	MaterialID string
 	Material   *materials.MaterialType
 	Registry   *materials.Registry
+	Tint       [3]float32
+	HasTint    bool
 }
 
 // NewMaterialComponent resolves id against reg (or the default catalog).
@@ -96,10 +98,34 @@ func (m *MaterialComponent) HasCraftingTag(tag string) bool {
 	return m.Material.HasCraftingTag(tag)
 }
 
+// SetTint overrides the catalog visual tint for this material instance.
+func (m *MaterialComponent) SetTint(r, g, b float32) {
+	if m == nil {
+		return
+	}
+	m.Tint = [3]float32{r, g, b}
+	m.HasTint = true
+}
+
+// ClearTint restores the catalog visual tint.
+func (m *MaterialComponent) ClearTint() {
+	if m == nil {
+		return
+	}
+	m.Tint = [3]float32{}
+	m.HasTint = false
+}
+
 // RenderTint implements engine.MaterialProvider.
 func (m *MaterialComponent) RenderTint() (tint [3]float32, roughness float32, specular float32) {
 	if m == nil || m.Material == nil {
+		if m != nil && m.HasTint {
+			return m.Tint, 0.5, 0.5
+		}
 		return [3]float32{1, 1, 1}, 0.5, 0.5
+	}
+	if m.HasTint {
+		return m.Tint, m.Material.Visual.Roughness, 1.0 - m.Material.Visual.Metallic
 	}
 	return m.Material.Visual.Tint, m.Material.Visual.Roughness, 1.0 - m.Material.Visual.Metallic
 }

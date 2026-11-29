@@ -220,19 +220,17 @@ func (s *KitchenSinkDemoScene) spawnModularLamps() {
 	}
 	s.lampCatalog = cat
 	specs := []struct {
-		id       string
+		id, body string
 		position engine.Vector3
 	}{
-		{"modular_table_lamp", engine.NewVector3(-3.35, 0.55, 0.5)},
-		{"modular_floor_lamp", engine.NewVector3(3.45, 0.55, 0.5)},
-		{"modular_pendant_lamp", engine.NewVector3(0.2, 2.45, -1.8)},
+		{"modular_table_lamp", "lamp_table_ceramic", engine.NewVector3(-3.35, 0.55, 0.5)},
+		{"modular_floor_lamp", "lamp_floor_steel", engine.NewVector3(3.45, 0.55, 0.5)},
+		{"modular_pendant_lamp", "lamp_pendant_brass", engine.NewVector3(0.2, 2.45, -1.8)},
 	}
 	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
-	usedBodies := make(map[string]bool, len(specs))
 	for _, spec := range specs {
-		bodyID, shadeID, bulbID := pickRandomLampParts(cat, rng, usedBodies)
-		usedBodies[bodyID] = true
-		asm, buildErr := cat.Build(bodyID, shadeID, bulbID, props.LampBuildOptions{
+		shadeID, bulbID := pickRandomLampPartsForBody(cat, spec.body, rng)
+		asm, buildErr := cat.Build(spec.body, shadeID, bulbID, props.LampBuildOptions{
 			ID:        spec.id,
 			Position:  spec.position,
 			Scene:     s.BaseScene,
@@ -247,22 +245,40 @@ func (s *KitchenSinkDemoScene) spawnModularLamps() {
 	}
 }
 
-// pickRandomLampParts chooses a compatible body/shade/bulb variant, avoiding a
-// body that has already been used while unused variants remain.
-func pickRandomLampParts(cat *props.LampCatalog, rng *rand.Rand, usedBodies map[string]bool) (string, string, string) {
-	if cat == nil || len(cat.Bodies) == 0 {
-		return "", "", ""
+// pickRandomLampPartsForBody chooses a compatible shade and bulb while keeping
+// the slot's structural body (table, floor, or pendant) fixed.
+func pickRandomLampPartsForBody(cat *props.LampCatalog, bodyID string, rng *rand.Rand) (string, string) {
+	if cat == nil {
+		return "", ""
+	}
+	body, ok := cat.Body(bodyID)
+	if !ok {
+		return "", ""
 	}
 	if rng == nil {
 		rng = rand.New(rand.NewSource(1))
 	}
-	for tries := 0; tries < 12; tries++ {
-		bodyID, shadeID, bulbID := cat.RandomParts(rng)
-		if usedBodies == nil || !usedBodies[bodyID] || len(usedBodies) >= len(cat.Bodies) {
-			return bodyID, shadeID, bulbID
+	var shades []*props.LampPart
+	for i := range cat.Shades {
+		if body.AcceptsShade(&cat.Shades[i]) {
+			shades = append(shades, &cat.Shades[i])
 		}
 	}
-	return cat.RandomParts(rng)
+	var bulbs []*props.LampPart
+	for i := range cat.Bulbs {
+		if body.AcceptsBulb(&cat.Bulbs[i]) {
+			bulbs = append(bulbs, &cat.Bulbs[i])
+		}
+	}
+	shadeID := ""
+	if len(shades) > 0 {
+		shadeID = shades[rng.Intn(len(shades))].ID
+	}
+	bulbID := ""
+	if len(bulbs) > 0 {
+		bulbID = bulbs[rng.Intn(len(bulbs))].ID
+	}
+	return shadeID, bulbID
 }
 
 func (s *KitchenSinkDemoScene) SpawnRandomLamp() {

@@ -43,6 +43,7 @@ type GameObjectOption struct {
 	Scale        [3]float32            `json:"scale,omitempty"`
 	Mass         float32               `json:"mass,omitempty"`
 	Static       bool                  `json:"static,omitempty"`
+	Tint         *[3]float32           `json:"tint,omitempty"`
 	Light        *LightSpec            `json:"light,omitempty"`
 	Weight       float64               `json:"weight,omitempty"`
 	ChildFilters map[string][]string   `json:"child_filters,omitempty"`
@@ -386,6 +387,9 @@ func buildOptionObject(node *Node, option *GameObjectOption, id string, parent *
 	if option.Material != "" {
 		obj.AddComponent(components.NewMaterialComponent(option.Material, nil))
 	}
+	if option.Tint != nil {
+		setObjectTint(obj, *option.Tint)
+	}
 	if option.Light != nil {
 		pl := components.NewPointLightComponent()
 		pl.SetColor(option.Light.Color[0], option.Light.Color[1], option.Light.Color[2])
@@ -424,4 +428,19 @@ func joinAssetRoot(root, model string) string {
 		return model
 	}
 	return strings.TrimRight(root, "/\\") + "/" + strings.TrimLeft(model, "/\\")
+}
+
+func setObjectTint(obj *engine.GameObject, tint [3]float32) {
+	if obj == nil {
+		return
+	}
+	for _, c := range obj.Components {
+		if mc, ok := c.(*components.MaterialComponent); ok && mc != nil {
+			mc.SetTint(tint[0], tint[1], tint[2])
+			return
+		}
+	}
+	mc := components.NewMaterialComponent("default", nil)
+	mc.SetTint(tint[0], tint[1], tint[2])
+	obj.AddComponent(mc)
 }

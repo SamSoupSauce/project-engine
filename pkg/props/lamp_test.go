@@ -20,8 +20,8 @@ func loadLampTestCatalog(t *testing.T) *LampCatalog {
 
 func TestLampCatalogPartsAndModelsLoad(t *testing.T) {
 	cat := loadLampTestCatalog(t)
-	if len(cat.Bodies) != 3 || len(cat.Shades) != 3 || len(cat.Bulbs) != 3 {
-		t.Fatalf("expected 3 bodies/shades/bulbs, got %d/%d/%d", len(cat.Bodies), len(cat.Shades), len(cat.Bulbs))
+	if len(cat.Bodies) != 3 || len(cat.Shades) != 6 || len(cat.Bulbs) != 3 {
+		t.Fatalf("expected 3 bodies/6 shades/3 bulbs, got %d/%d/%d", len(cat.Bodies), len(cat.Shades), len(cat.Bulbs))
 	}
 	for _, b := range cat.Bodies {
 		if _, err := engine.LoadGLTFAsset(filepath.Join("../..", b.Model)); err != nil {

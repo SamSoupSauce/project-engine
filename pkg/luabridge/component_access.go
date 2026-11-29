@@ -718,6 +718,18 @@ func (b *LuaBridge) registerMaterialComponentType() {
 		L.Push(lua.LNumber(tint[2]))
 		return 3
 	})
+	set("SetTint", func(L *lua.LState) int {
+		checkMaterialComponent(L, 1).SetTint(
+			float32(L.CheckNumber(2)),
+			float32(L.CheckNumber(3)),
+			float32(L.CheckNumber(4)),
+		)
+		return 0
+	})
+	set("ClearTint", func(L *lua.LState) int {
+		checkMaterialComponent(L, 1).ClearTint()
+		return 0
+	})
 
 	b.L.SetField(mt, "__index", b.L.NewFunction(func(L *lua.LState) int {
 		m := checkMaterialComponent(L, 1)
@@ -735,6 +747,11 @@ func (b *LuaBridge) registerMaterialComponentType() {
 			L.Push(lua.LNumber(m.GetFriction()))
 		case "fuel_value", "FuelValue":
 			L.Push(lua.LNumber(m.GetFuelValue()))
+		case "has_tint", "HasTint":
+			L.Push(lua.LBool(m.HasTint))
+		case "tint", "Tint":
+			tint, _, _ := m.RenderTint()
+			L.Push(vec3LuaTable(L, tint[0], tint[1], tint[2]))
 		case "display_name", "DisplayName", "name", "Name":
 			if m.Material != nil {
 				L.Push(lua.LString(m.Material.DisplayName))
