@@ -34,6 +34,10 @@ func TestLuaFPSControllerWalksAndLooks(t *testing.T) {
 	if _, err := bridge.Execute("SpawnScene()"); err != nil {
 		t.Fatalf("spawn fps dummy: %v", err)
 	}
+	floor := engine.NewGameObject("test_floor", "Test Floor")
+	floor.EnsureTransform().SetPosition(engine.NewVector3(0, -0.1, 0))
+	floor.AddComponent(spatial.NewRigidBody("test_floor", world, engine.BodyStatic, spatial.BoxShapeDesc(20, 0.1, 20)))
+	scene.AddObject(floor)
 	scene.Init()
 	defer scene.Unload()
 	player := scene.FindByID("player")
@@ -49,6 +53,15 @@ func TestLuaFPSControllerWalksAndLooks(t *testing.T) {
 	if !foundController {
 		t.Fatal("FPSController component was not attached")
 	}
+	foundCharacter := false
+	for _, c := range player.Components {
+		if _, ok := c.(*spatial.CharacterController); ok {
+			foundCharacter = true
+		}
+	}
+	if !foundCharacter {
+		t.Fatal("CharacterController component was not attached")
+	}
 	if !scene.CameraManual {
 		for _, rec := range bridge.GetScriptErrors() {
 			t.Logf("script error: %+v", rec)
@@ -60,8 +73,9 @@ func TestLuaFPSControllerWalksAndLooks(t *testing.T) {
 	if !bridge.DispatchInputKey("w", "press") {
 		t.Fatal("OnInput was not dispatched")
 	}
-	for i := 0; i < 12; i++ {
+	for i := 0; i < 24; i++ {
 		scene.Update(0.01)
+		world.StepSimulation(0.01)
 	}
 	bridge.DispatchInputKey("w", "release")
 	moved := player.GetTransformComponent().Value().Position
@@ -84,5 +98,19 @@ func TestLuaFPSControllerWalksAndLooks(t *testing.T) {
 
 	if _, err := bridge.Execute("Engine.SetCameraTarget(0, 0, 0)"); err != nil {
 		t.Fatalf("camera API: %v", err)
+	}
+
+	// Removing the only support surface must let the character fall instead of
+	// snapping back to a hardcoded floor height.
+	beforeDrop := player.GetTransformComponent().Value().Position
+	if _, err := bridge.Execute("Engine.DestroyGameObject('test_floor')"); err != nil {
+		t.Fatalf("destroy floor: %v", err)
+	}
+	for i := 0; i < 60; i++ {
+		world.StepSimulation(0.01)
+	}
+	afterDrop := player.GetTransformComponent().Value().Position
+	if afterDrop.Y >= beforeDrop.Y {
+		t.Fatalf("character did not fall into void: before=%v after=%v", beforeDrop, afterDrop)
 	}
 }

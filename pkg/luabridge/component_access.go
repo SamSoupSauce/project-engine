@@ -22,6 +22,7 @@ const (
 	luaSpotLightTypeName       = "SpotLight"
 	luaMaterialTypeName        = "Material"
 	luaConstraintTypeName      = "Constraint"
+	luaCharacterTypeName       = "CharacterController"
 )
 
 // ComponentClass represents a Lua component class constant (e.g., Mesh, Transform, or custom Lua Component).
@@ -43,6 +44,7 @@ func (b *LuaBridge) registerComponentTypes() {
 	b.registerLightComponentTypes()
 	b.registerMaterialComponentType()
 	b.registerConstraintComponentType()
+	b.registerCharacterControllerType()
 }
 
 func (b *LuaBridge) registerComponentClassGlobals() {
@@ -218,6 +220,7 @@ func (b *LuaBridge) wrapBuiltinComponentMetatables() {
 		luaSpotLightTypeName:       "SpotLight",
 		luaMaterialTypeName:        "Material",
 		luaConstraintTypeName:      "Constraint",
+		luaCharacterTypeName:       "CharacterController",
 	}
 
 	for mtName, canonName := range metatableToCanon {
@@ -907,6 +910,111 @@ func (b *LuaBridge) registerConstraintComponentType() {
 	}))
 }
 
+func (b *LuaBridge) registerCharacterControllerType() {
+	mt := b.L.NewTypeMetatable(luaCharacterTypeName)
+	methods := b.L.NewTable()
+	set := func(name string, fn lua.LGFunction) { b.L.SetField(methods, name, b.L.NewFunction(fn)) }
+	vecArg := func(L *lua.LState, idx int) engine.Vector3 {
+		if idx <= L.GetTop() {
+			if tbl, ok := L.Get(idx).(*lua.LTable); ok {
+				return tableToVec3(L, tbl)
+			}
+			if L.GetTop() >= idx+2 {
+				return engine.NewVector3(float32(L.CheckNumber(idx)), float32(L.CheckNumber(idx+1)), float32(L.CheckNumber(idx+2)))
+			}
+		}
+		return engine.Vector3{}
+	}
+	set("SetDesiredVelocity", func(L *lua.LState) int {
+		checkCharacterController(L, 1).SetDesiredVelocity(vecArg(L, 2))
+		return 0
+	})
+	set("Jump", func(L *lua.LState) int {
+		checkCharacterController(L, 1).Jump(float32(L.CheckNumber(2)))
+		return 0
+	})
+	set("SetPosition", func(L *lua.LState) int {
+		checkCharacterController(L, 1).SetPosition(vecArg(L, 2))
+		return 0
+	})
+	set("GetPosition", func(L *lua.LState) int {
+		p := checkCharacterController(L, 1).GetPosition()
+		L.Push(lua.LNumber(p.X))
+		L.Push(lua.LNumber(p.Y))
+		L.Push(lua.LNumber(p.Z))
+		return 3
+	})
+	set("IsGrounded", func(L *lua.LState) int {
+		L.Push(lua.LBool(checkCharacterController(L, 1).IsGrounded()))
+		return 1
+	})
+	set("GroundState", func(L *lua.LState) int {
+		L.Push(lua.LString(characterGroundStateName(checkCharacterController(L, 1).GroundState())))
+		return 1
+	})
+	set("SetMaxSlopeAngle", func(L *lua.LState) int {
+		checkCharacterController(L, 1).Config.MaxSlopeAngleDeg = float32(L.CheckNumber(2))
+		return 0
+	})
+	set("SetStepUpHeight", func(L *lua.LState) int {
+		checkCharacterController(L, 1).Config.StepUpHeight = float32(L.CheckNumber(2))
+		return 0
+	})
+	set("SetStickToFloorStepDown", func(L *lua.LState) int {
+		checkCharacterController(L, 1).Config.StickToFloorStepDown = float32(L.CheckNumber(2))
+		return 0
+	})
+
+	b.L.SetField(mt, "__index", b.L.NewFunction(func(L *lua.LState) int {
+		c := checkCharacterController(L, 1)
+		key := L.CheckString(2)
+		if fn := L.GetField(methods, key); fn != lua.LNil {
+			L.Push(fn)
+			return 1
+		}
+		switch key {
+		case "radius", "Radius":
+			L.Push(lua.LNumber(c.Config.Radius))
+		case "half_height", "HalfHeight":
+			L.Push(lua.LNumber(c.Config.HalfHeight))
+		case "max_slope_angle", "MaxSlopeAngle", "MaxSlopeAngleDeg":
+			L.Push(lua.LNumber(c.Config.MaxSlopeAngleDeg))
+		case "mass", "Mass":
+			L.Push(lua.LNumber(c.Config.Mass))
+		case "gravity", "Gravity":
+			L.Push(lua.LNumber(c.Config.Gravity))
+		case "step_up_height", "StepUpHeight":
+			L.Push(lua.LNumber(c.Config.StepUpHeight))
+		case "stick_to_floor_step_down", "StickToFloorStepDown":
+			L.Push(lua.LNumber(c.Config.StickToFloorStepDown))
+		case "grounded", "Grounded", "IsGrounded":
+			L.Push(lua.LBool(c.IsGrounded()))
+		case "ground_state", "GroundState":
+			L.Push(lua.LString(characterGroundStateName(c.GroundState())))
+		default:
+			L.Push(lua.LNil)
+		}
+		return 1
+	}))
+	b.L.SetField(mt, "__tostring", b.L.NewFunction(func(L *lua.LState) int {
+		L.Push(lua.LString("CharacterController"))
+		return 1
+	}))
+}
+
+func characterGroundStateName(s spatial.CharacterGroundState) string {
+	switch s {
+	case spatial.GroundOnGround:
+		return "ground"
+	case spatial.GroundOnSteepGround:
+		return "steep"
+	case spatial.GroundNotSupported:
+		return "unsupported"
+	default:
+		return "air"
+	}
+}
+
 func resolveComponentAlias(name string) string {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "transform", "transformcomponent", "*engine.transformcomponent":
@@ -1033,6 +1141,9 @@ func pushEngineComponent(L *lua.LState, comp engine.Component) bool {
 		return true
 	case *spatial.RigidBody:
 		pushRigidBody(L, c)
+		return true
+	case *spatial.CharacterController:
+		pushCharacterController(L, c)
 		return true
 	case *spatial.InteractiveComponent:
 		pushInteractive(L, c)
@@ -1391,6 +1502,26 @@ func pushConstraintComponent(L *lua.LState, c *components.ConstraintComponent) {
 	ud.Value = c
 	L.SetMetatable(ud, L.GetTypeMetatable(luaConstraintTypeName))
 	L.Push(ud)
+}
+
+func pushCharacterController(L *lua.LState, c *spatial.CharacterController) {
+	if c == nil {
+		L.Push(lua.LNil)
+		return
+	}
+	ud := L.NewUserData()
+	ud.Value = c
+	L.SetMetatable(ud, L.GetTypeMetatable(luaCharacterTypeName))
+	L.Push(ud)
+}
+
+func checkCharacterController(L *lua.LState, idx int) *spatial.CharacterController {
+	ud := L.CheckUserData(idx)
+	if c, ok := ud.Value.(*spatial.CharacterController); ok && c != nil {
+		return c
+	}
+	L.ArgError(idx, "CharacterController expected")
+	return nil
 }
 
 func checkConstraintComponent(L *lua.LState, idx int) *components.ConstraintComponent {

@@ -66,6 +66,20 @@ func TestLampJSONLuaDefinitionSpawnsParts(t *testing.T) {
 	if !hasShade || !hasBulbLight {
 		t.Fatalf("lamp children missing shade/bulb components (shade=%v bulb=%v)", hasShade, hasBulbLight)
 	}
+	for _, child := range body.Children {
+		if light, ok := child.GetComponent(componentReflectType("PointLight")).(*components.PointLightComponent); ok && light != nil {
+			before := light.LightData().Position
+			tc := body.GetTransformComponent()
+			base := tc.Value().Position
+			tc.SetPosition(engine.NewVector3(base.X+1.0, base.Y, base.Z))
+			after := light.LightData().Position
+			if after.X == before.X {
+				t.Fatalf("parented light did not follow owner transform: before=%v after=%v", before, after)
+			}
+			tc.SetPosition(base)
+			break
+		}
+	}
 
 	if _, err := bridge.Execute("SpawnRandomLamp()"); err != nil {
 		t.Fatalf("spawn random lamp: %v", err)

@@ -79,6 +79,11 @@ end
 
 function FPSController:sync_camera()
     local x, y, z = self:position()
+    local owner = self:GetOwner()
+    local cc = owner and owner:GetComponent("CharacterController")
+    if cc ~= nil then
+        x, y, z = cc:GetPosition()
+    end
     local fx, fy, fz = forward_from_angles(self.yaw, self.pitch)
     local ex, ey, ez = x, y + self.eye_height, z
     Engine.SetCameraPosition(ex, ey, ez)
@@ -98,6 +103,11 @@ function FPSController:input(event)
     if type(event) ~= "table" then return end
     local key = event.key
     local action = event.action
+    if key == "space" and action == "press" then
+        local cc = self:GetOwner() and self:GetOwner():GetComponent("CharacterController")
+        if cc ~= nil then cc:Jump(5.0) end
+        return
+    end
     if key == "v" and action == "press" then
         self.first_person = not self.first_person
         return
@@ -115,17 +125,23 @@ function FPSController:Tick(dtMs)
     if FPS.keys["s"] then fwd = fwd - 1 end
     if FPS.keys["d"] then strafe = strafe + 1 end
     if FPS.keys["a"] then strafe = strafe - 1 end
-    if fwd == 0 and strafe == 0 then
-        self:sync_camera()
-        return
+    if fwd ~= 0 or strafe ~= 0 then
+        local len = math.sqrt(fwd * fwd + strafe * strafe)
+        fwd, strafe = fwd / len, strafe / len
     end
-    local len = math.sqrt(fwd * fwd + strafe * strafe)
-    fwd, strafe = fwd / len, strafe / len
     local yaw = rad(self.yaw)
     local dx = (math.sin(yaw) * fwd + math.cos(yaw) * strafe) * self.move_speed * dt
     local dz = (-math.cos(yaw) * fwd + math.sin(yaw) * strafe) * self.move_speed * dt
-    local x, y, z = self:position()
-    self:set_position(x + dx, y, z + dz)
+    local owner = self:GetOwner()
+    local cc = owner and owner:GetComponent("CharacterController")
+    if cc ~= nil then
+        -- CharacterVirtual owns gravity, floor contact, slope, and stair step-up.
+        cc:SetDesiredVelocity(dx / math.max(dt, 1e-6), 0, dz / math.max(dt, 1e-6))
+    else
+        -- Fallback for content that explicitly opts out of a physics character.
+        local x, y, z = self:position()
+        self:set_position(x + dx, y, z + dz)
+    end
     self:sync_camera()
 end
 
@@ -138,6 +154,14 @@ function FPS.spawn(opts)
     local player = Engine.CreateGameObject(opts.name or "Player", {
         id = opts.id or "player",
         position = opts.position or { 0, 0, 0 },
+    })
+    player:AddComponent("CharacterController", {
+        radius = opts.radius or 0.35,
+        half_height = opts.half_height or 0.55,
+        max_slope_angle = 45.0,
+        step_up_height = 0.35,
+        stick_to_floor_step_down = 0.45,
+        gravity = -9.81,
     })
     local controller = player:AddComponent("FPSController", {
         yaw = opts.yaw or 0,

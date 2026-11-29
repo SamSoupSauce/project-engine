@@ -41,6 +41,9 @@ func TestDynamicKitchenSinkSpawnsEveryRuntimeProp(t *testing.T) {
 	if _, err := bridge.Execute("SpawnScene()"); err != nil {
 		t.Fatalf("spawn scene: %v", err)
 	}
+	if lights := scene.CollectLights(); len(lights) == 0 {
+		t.Fatal("kitchen sink produced no active render lights")
+	}
 
 	for _, id := range []string{
 		"rainbow_cube",

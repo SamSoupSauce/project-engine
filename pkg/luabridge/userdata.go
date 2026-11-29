@@ -395,6 +395,28 @@ func gameObjectMethods(b *LuaBridge) map[string]lua.LGFunction {
 				obj.AddComponent(rb)
 				pushRigidBody(L, rb)
 				return 1
+			case "CharacterController":
+				if obj.GetTransformComponent() == nil {
+					obj.AddComponent(engine.NewTransformComponent())
+				}
+				details := map[string]any{}
+				if L.GetTop() >= 3 && L.Get(3) != lua.LNil {
+					if m, ok := luaValueToGo(L.Get(3)).(map[string]any); ok {
+						details = m
+					}
+				}
+				cfg := spatial.DefaultCharacterConfig()
+				cfg.Radius = float32(detailFloatDefault(details, "radius", float64(cfg.Radius)))
+				cfg.HalfHeight = float32(detailFloatDefault(details, "half_height", float64(cfg.HalfHeight)))
+				cfg.MaxSlopeAngleDeg = float32(detailFloatDefault(details, "max_slope_angle", float64(cfg.MaxSlopeAngleDeg)))
+				cfg.Mass = float32(detailFloatDefault(details, "mass", float64(cfg.Mass)))
+				cfg.StepUpHeight = float32(detailFloatDefault(details, "step_up_height", float64(cfg.StepUpHeight)))
+				cfg.StickToFloorStepDown = float32(detailFloatDefault(details, "stick_to_floor_step_down", float64(cfg.StickToFloorStepDown)))
+				cfg.Gravity = float32(detailFloatDefault(details, "gravity", float64(cfg.Gravity)))
+				cc := spatial.NewCharacterController(b.PrefabEditor().physicsWorld(), cfg)
+				obj.AddComponent(cc)
+				pushCharacterController(L, cc)
+				return 1
 			case "Constraint":
 				details := map[string]any{}
 				if L.GetTop() >= 3 && L.Get(3) != lua.LNil {

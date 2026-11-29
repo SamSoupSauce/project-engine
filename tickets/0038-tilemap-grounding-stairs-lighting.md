@@ -1,0 +1,59 @@
+# Ticket 0038: Tilemap Collision Grounding, Step-Up Stair Traversal, & Light Pipeline Fixes
+
+## Context & Objectives
+The Lua FPS controller is functional, but movement is decoupled from actual environment geometry (relying on a fallback infinite/magic floor height plane), stairs block player velocity like vertical walls, and point/ambient light evaluation in the forward shader passes has regressed or is failing to bind uniform buffers.
+
+## Requirements
+
+### 1. Tilemap Physics Grounding (Kill the Magic Floor)
+- Strip any hardcoded `floorY` clamps or plane-bound ground locks in `scripts/controllers/fps.lua` and Go controller logic.
+- Ground detection and vertical support must run strictly against world collision shapes:
+  - Configure the player's Jolt `CharacterVirtual` (or kinematic capsule body) to cast a shape downward against the static tilemap collision layer.
+  - Compute ground normal, contact slope, and supported state directly from Jolt collision manifold contacts.
+  - Gravity, jump impulse, and terminal velocity must integrate against actual mesh/box tile bounds.
+
+### 2. Walkable Stairs (Step-Up Traversal)
+- Player capsule must seamlessly navigate stair geometry without catching on horizontal step lips or treating each riser as a sheer wall:
+  - Set Jolt `CharacterVirtual` `MaxSlopeAngle` to $\ge 45^\circ$ ($0.785\text{ rad}$) and configure `MaxStepHeight` (e.g., $0.25\text{m} - 0.35\text{m}$) to auto-step vertical risers.
+  - Implement continuous collision step-up: if forward movement is impeded by a collision normal with height $\le \text{MaxStepHeight}$, smoothly project the capsule up and over the riser rather than killing forward linear velocity.
+  - Ensure downward step-snapping prevents the player from floating or launching into freefall when running down stair sequences.
+
+### 3. Lighting Pipeline Restoration
+- Audit and restore the broken lighting pipeline:
+  - **Light Registry & Uniforms:** Verify that spawned `PointLight` and `DirectionalLight` components register with the active render scene and populate the GPU lighting UBO/SSBO array (positions, radiuses, colors, intensities).
+  - **Shader Attenuation:** Verify the forward/alpha shader passes sample light buffers correctly and calculate quadratic distance attenuation ($\frac{1}{1 + d^2}$) with non-zero falloff ranges.
+  - **Parent Transform Sync:** Ensure parented lights (like the desk lamp's child point light) update their world positions whenever their parent transform moves or initial scene placement resolves.
+  - **Ambient Floor:** Ensure minimum ambient term ($> 0.0$) is passed to prevent unlit scene fragments from crushing to pitch black.
+
+## Verification & Invariants
+- `./bin/project-engine.exe --headless --scene=kitchen_sink --ticks=180` exits 0 with zero panics.
+- Automated tests verifying:
+  - Player controller vertical position tracks varying tilemap elevation and drops into voids if tiles are removed.
+  - Capsule ascends a multi-step stair prefab without forward velocity reduction.
+  - Active light count $> 0$ in the render pass when a lamp/light prop is instantiated, with non-zero lighting contributions registered on nearby surface fragments.
+
+---
+
+## Clarification Log
+
+- The repository already has `spatial.CharacterController` backed by Jolt `JPH_CharacterVirtual`; 0038 exposes it to Lua and makes the FPS controller use it instead of moving the player transform directly.
+- The current lighting API is point/spot based. No separate `DirectionalLight` component exists in the tree; the point/spot registry, uniform upload, ambient floor, and parented-light behavior were verified and covered by tests.
+- The renderer's existing range-windowed attenuation was retained for visual continuity; the pipeline now has explicit regression tests for light collection, parent transform sync, and non-zero shader ambient.
+
+## Completion
+
+- Added Lua `CharacterController` component support (`AddComponent` plus methods/fields).
+- `scripts/controllers/fps.lua` now:
+  - adds a Jolt `CharacterController` to the player;
+  - drives only desired horizontal velocity;
+  - lets `CharacterVirtual` resolve gravity, floor contact, slope, step-up, and downward floor snapping;
+  - uses `cc:GetPosition()` for the camera and `cc:Jump()` for jumping;
+  - keeps movement/camera math in Lua.
+- Removed the transform-only fallback as the primary player path; the fallback remains only for content that deliberately omits a physics character.
+- Configured FPS character defaults: capsule radius `0.35`, half-height `0.55`, max slope `45°`, step-up `0.35`, stick-to-floor `0.45`, gravity `-9.81`.
+- Added regression coverage:
+  - FPS test verifies grounding, W movement with physics stepping, camera look, and falling after the support floor is removed.
+  - Existing `TestWorldMapStaticCompoundColliderAndCharacterStairsCorners` verifies capsule stair traversal without losing forward progress.
+  - Lamp test now verifies a parented point light follows its owner transform.
+  - Kitchen-sink runtime test verifies active lights are collected after procedural prop spawn.
+- `./bin/project-engine.exe --headless --scene=kitchen_sink --ticks=180` exits 0.
