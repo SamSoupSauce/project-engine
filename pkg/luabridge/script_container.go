@@ -48,6 +48,13 @@ func (c *ScriptContainerComponent) OnParentTranslate(parent *engine.TransformCom
 	}
 }
 
+// OnJointTranslate forwards a joint-paired translation to every hosted script.
+func (c *ScriptContainerComponent) OnJointTranslate(source *engine.TransformComponent, newPosition engine.Vector3) {
+	for _, sc := range c.Scripts() {
+		sc.OnJointTranslate(source, newPosition)
+	}
+}
+
 // Update satisfies engine.Component; scripts tick through OnTick.
 func (c *ScriptContainerComponent) Update(dt float32) {}
 

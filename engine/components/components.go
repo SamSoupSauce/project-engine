@@ -420,6 +420,7 @@ type ConstraintComponent struct {
 	SpringDamping       float32
 	OnJointBreak        func(child, parent *engine.GameObject, pullVec engine.Vector3)
 	OnJointDisconnected func(child, parent *engine.GameObject, pullVec engine.Vector3)
+	Target              *engine.GameObject
 }
 
 func NewConstraintComponent(world *spatial.PhysicsWorld) *ConstraintComponent {
@@ -438,6 +439,16 @@ func (c *ConstraintComponent) Destroy() {
 	}
 	c.Owner = nil
 	c.Joint = nil
+	c.Target = nil
+}
+
+// JointTranslateTarget returns the GameObject this joint points to while the
+// constraint is attached and intact.
+func (c *ConstraintComponent) JointTranslateTarget() *engine.GameObject {
+	if c == nil || c.Target == nil || c.Joint == nil || c.Joint.Broken {
+		return nil
+	}
+	return c.Target
 }
 
 func (c *ConstraintComponent) SetPrismaticAxis(axis engine.Vector3) {
@@ -561,6 +572,8 @@ func (c *ConstraintComponent) Attach(parentObj *engine.GameObject) error {
 		joint.SetLimitsSpring(c.SpringFrequency, c.SpringDamping)
 	}
 	joint.OnBreak = func(ev spatial.JointBreakEvent) {
+		// Once the joint snaps it no longer points at the former parent.
+		c.Target = nil
 		if c.OnJointDisconnected != nil {
 			c.OnJointDisconnected(c.Owner, parentObj, ev.PullVector)
 		}
@@ -569,6 +582,7 @@ func (c *ConstraintComponent) Attach(parentObj *engine.GameObject) error {
 		}
 	}
 	c.Joint = joint
+	c.Target = parentObj
 	return nil
 }
 

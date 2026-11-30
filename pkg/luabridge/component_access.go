@@ -402,6 +402,11 @@ func transformComponentMethods() map[string]lua.LGFunction {
 			}
 			return 0
 		},
+		"JointTranslate": func(L *lua.LState) int {
+			tc := checkTransformComponent(L, 1)
+			tc.JointTranslate(parseVec3Args(L, 2))
+			return 0
+		},
 		"GetRotation": func(L *lua.LState) int {
 			tc := checkTransformComponent(L, 1)
 			r := tc.GetRotation()

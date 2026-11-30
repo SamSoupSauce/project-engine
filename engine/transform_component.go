@@ -63,6 +63,7 @@ func (t *TransformComponent) Translate(delta Vector3) {
 	t.translateLocal(delta)
 	if t.Owner != nil {
 		t.Owner.NotifyParentTranslate(t, t.GetPosition())
+		t.Owner.NotifyJointTranslate(t, t.GetPosition())
 	}
 }
 
@@ -74,6 +75,14 @@ func (t *TransformComponent) translateLocal(delta Vector3) {
 	}
 	cur := t.GetPosition()
 	t.SetPosition(NewVector3(cur.X+delta.X, cur.Y+delta.Y, cur.Z+delta.Z))
+}
+
+// JointTranslate shifts this transform and dispatches the JointTranslate hook
+// to every GameObject targeted by a joint on the owner. It is the explicit
+// counterpart to Translate when a jointed caller wants the event named after
+// the joint relationship.
+func (t *TransformComponent) JointTranslate(delta Vector3) {
+	t.Translate(delta)
 }
 
 // ParentTranslate propagates a parent translation through the owning spawned

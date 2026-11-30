@@ -562,6 +562,15 @@ func (lc *LuaComponent) OnParentTranslate(parent *engine.TransformComponent, new
 	})
 }
 
+// OnJointTranslate forwards a joint-paired translation to a Lua
+// JointTranslate(sourceTransform, newPosition) method when the component
+// defines one.
+func (lc *LuaComponent) OnJointTranslate(source *engine.TransformComponent, newPosition engine.Vector3) {
+	lc.callMethod("JointTranslate", func(L *lua.LState) []lua.LValue {
+		return []lua.LValue{transformComponentToLua(L, source), vec3ToTable(L, newPosition)}
+	})
+}
+
 // OnEvent dispatches matching declared hooks or prototype methods when an event fires on the owner.
 func (lc *LuaComponent) OnEvent(name string, sender *engine.GameObject, data any) {
 	lc.dispatchUpdate(sender, "Event", func(L *lua.LState) []lua.LValue {

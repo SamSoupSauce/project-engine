@@ -91,6 +91,13 @@ Now that `kitchen_sink` instantiates props procedurally from Lua (Ticket 0036), 
 - Lua constraints created through `AddComponent("Constraint", ...)` bind that callback to a `JointDisconnected` hook on the constrained GameObject, dispatched through the normal component/script hook path.
 - Hook arguments are `(child, parent, pullVector)`; filters and listeners use the same `Component(...)`/script conventions as other lifecycle hooks.
 
+### JointTranslate hook
+
+- `ConstraintComponent` now records the GameObject its joint points to (`Target`) and exposes it through the engine-level `JointTargetProvider` interface.
+- `TransformComponent.Translate` and the spawned-tree translation path notify every target once with `JointTranslate(sourceTransform, newPosition)`. Broken or destroyed constraints clear the target, so a released joint no longer emits translation hooks.
+- Lua custom components and scripts receive the hook through `LuaComponent`, `ScriptComponent`, and `ScriptContainerComponent`; the hook accepts the source Transform and local position.
+- Regression coverage: `TestTransformTranslateTriggersJointTranslateOnJointTarget`, `TestParentTranslateAlsoTriggersJointTranslate`, and `TestConstraintJointTranslateHookFiresOnJointTarget`.
+
 ### First-person player visibility
 
 - The first-person FPS view now hides the entire procedural stick-figure model, including the previously visible viewmodel arms. The full rig is restored when `FPSController.first_person` is false (third-person toggle).

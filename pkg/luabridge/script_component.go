@@ -204,6 +204,13 @@ func (sc *ScriptComponent) OnParentTranslate(parent *engine.TransformComponent, 
 	})
 }
 
+// OnJointTranslate forwards a joint-paired translation to the script hook.
+func (sc *ScriptComponent) OnJointTranslate(source *engine.TransformComponent, newPosition engine.Vector3) {
+	sc.callScriptHook("JointTranslate", []lua.LValue{
+		transformComponentToLua(sc.Bridge.L, source), vec3ToTable(sc.Bridge.L, newPosition),
+	})
+}
+
 // OnEvent invokes the script's optional Event(name, self, sender, data) hook.
 func (sc *ScriptComponent) OnEvent(name string, sender *engine.GameObject, data any) {
 	sc.dispatchUpdate(sender, "Event", func(L *lua.LState) []lua.LValue {

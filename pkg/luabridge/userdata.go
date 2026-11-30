@@ -141,6 +141,11 @@ func gameObjectMethods(b *LuaBridge) map[string]lua.LGFunction {
 			obj.ParentTranslate(parseVec3Args(L, 2))
 			return 0
 		},
+		"JointTranslate": func(L *lua.LState) int {
+			obj := checkGameObject(L, 1)
+			obj.JointTranslate(parseVec3Args(L, 2))
+			return 0
+		},
 		"GetScene": func(L *lua.LState) int {
 			obj := checkGameObject(L, 1)
 			pushScene(L, obj.GetScene())

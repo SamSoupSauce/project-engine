@@ -245,6 +245,63 @@ type ParentTranslateHook interface {
 	OnParentTranslate(parent *TransformComponent, newPosition Vector3)
 }
 
+// JointTranslateHook is an optional component capability invoked on the
+// GameObject that a joint points to when the constrained GameObject's
+// TransformComponent translates.
+type JointTranslateHook interface {
+	OnJointTranslate(source *TransformComponent, newPosition Vector3)
+}
+
+// JointTargetProvider is implemented by components that bind their owner to
+// another GameObject through a joint. NotifyJointTranslate uses this interface
+// so the engine package does not need a concrete ConstraintComponent dependency.
+type JointTargetProvider interface {
+	JointTranslateTarget() *GameObject
+}
+
+// NotifyJointTranslate sends a JointTranslate hook to every GameObject that
+// this object's joint components point to. The source is the Transform
+// component that moved; newPosition is its new local position. A target is
+// notified once even when several constraints point at it.
+func (go_ *GameObject) NotifyJointTranslate(source *TransformComponent, newPosition Vector3) {
+	if go_ == nil || source == nil {
+		return
+	}
+	go_.mu.RLock()
+	components := make([]Component, len(go_.Components))
+	copy(components, go_.Components)
+	go_.mu.RUnlock()
+
+	seen := make(map[*GameObject]bool)
+	for _, component := range components {
+		provider, ok := component.(JointTargetProvider)
+		if !ok {
+			continue
+		}
+		target := provider.JointTranslateTarget()
+		if target == nil || target == go_ || seen[target] || !target.Active {
+			continue
+		}
+		seen[target] = true
+		target.notifyJointTranslate(source, newPosition)
+	}
+}
+
+func (go_ *GameObject) notifyJointTranslate(source *TransformComponent, newPosition Vector3) {
+	if go_ == nil || source == nil {
+		return
+	}
+	go_.mu.RLock()
+	components := make([]Component, len(go_.Components))
+	copy(components, go_.Components)
+	go_.mu.RUnlock()
+	for _, component := range components {
+		if hook, ok := component.(JointTranslateHook); ok {
+			hook.OnJointTranslate(source, newPosition)
+		}
+	}
+}
+
 // NotifyParentTranslate recursively informs descendants with a
 // TransformComponent that an ancestor moved. The filter is intentionally the
 // Transform component: objects without one do not receive the hook, but their
@@ -298,6 +355,17 @@ func (go_ *GameObject) ParentTranslate(delta Vector3) {
 	}
 }
 
+// JointTranslate translates this object's Transform and dispatches
+// JointTranslate to GameObjects targeted by its joints.
+func (go_ *GameObject) JointTranslate(delta Vector3) {
+	if go_ == nil {
+		return
+	}
+	if tc := go_.GetTransformComponent(); tc != nil {
+		tc.Translate(delta)
+	}
+}
+
 // WalkTree visits this GameObject and every descendant in pre-order.
 // The callback must not hold engine locks or mutate the child slice directly.
 func (go_ *GameObject) WalkTree(visit func(*GameObject)) {
@@ -330,6 +398,7 @@ func (go_ *GameObject) translateSpawnedTree(delta Vector3) {
 
 	if tc := go_.GetTransformComponent(); tc != nil {
 		tc.translateLocal(delta)
+		go_.NotifyJointTranslate(tc, tc.GetPosition())
 	}
 	for _, child := range children {
 		child.translateSpawnedTree(delta)
