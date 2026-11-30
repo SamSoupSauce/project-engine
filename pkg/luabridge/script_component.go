@@ -197,6 +197,13 @@ func (sc *ScriptComponent) OnSpawn(sender any) {
 	})
 }
 
+// OnParentTranslate forwards a spawned-tree translation to the script hook.
+func (sc *ScriptComponent) OnParentTranslate(delta engine.Vector3) {
+	sc.callScriptHook("ParentTranslate", []lua.LValue{
+		lua.LNumber(delta.X), lua.LNumber(delta.Y), lua.LNumber(delta.Z),
+	})
+}
+
 // OnEvent invokes the script's optional Event(name, self, sender, data) hook.
 func (sc *ScriptComponent) OnEvent(name string, sender *engine.GameObject, data any) {
 	sc.dispatchUpdate(sender, "Event", func(L *lua.LState) []lua.LValue {

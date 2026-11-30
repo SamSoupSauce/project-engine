@@ -136,6 +136,11 @@ func gameObjectMethods(b *LuaBridge) map[string]lua.LGFunction {
 			L.Push(transformToTable(L, obj.GetWorldTransform()))
 			return 1
 		},
+		"ParentTranslate": func(L *lua.LState) int {
+			obj := checkGameObject(L, 1)
+			obj.ParentTranslate(parseVec3Args(L, 2))
+			return 0
+		},
 		"GetScene": func(L *lua.LState) int {
 			obj := checkGameObject(L, 1)
 			pushScene(L, obj.GetScene())
@@ -577,6 +582,9 @@ func gameObjectMethods(b *LuaBridge) map[string]lua.LGFunction {
 			args := make([]lua.LValue, 0, top)
 			for i := 3; i <= top; i++ {
 				args = append(args, L.Get(i))
+			}
+			if strings.EqualFold(hookName, "ParentTranslate") {
+				obj.ParentTranslate(parseVec3Args(L, 3))
 			}
 			count, err := b.callObjectHook(L, obj, hookName, args)
 			if err != nil {

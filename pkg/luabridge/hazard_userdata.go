@@ -3,10 +3,10 @@ package luabridge
 import (
 	"reflect"
 
-	lua "github.com/yuin/gopher-lua"
 	"github.com/SamSoupSauce/project-engine/engine"
 	"github.com/SamSoupSauce/project-engine/engine/hazards"
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
+	lua "github.com/yuin/gopher-lua"
 )
 
 const (
@@ -94,6 +94,14 @@ func fractureMethods() map[string]lua.LGFunction {
 		"SetHealth": func(L *lua.LState) int {
 			fc := checkFracture(L, 1)
 			fc.Health = float32(L.CheckNumber(2))
+			return 0
+		},
+		"GetMinDamageImpulse": func(L *lua.LState) int {
+			L.Push(lua.LNumber(checkFracture(L, 1).MinDamageImpulse))
+			return 1
+		},
+		"SetMinDamageImpulse": func(L *lua.LState) int {
+			checkFracture(L, 1).MinDamageImpulse = float32(L.CheckNumber(2))
 			return 0
 		},
 		"IsBroken": func(L *lua.LState) int {

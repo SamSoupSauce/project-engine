@@ -68,3 +68,11 @@ Now that `kitchen_sink` instantiates props procedurally from Lua (Ticket 0036), 
 - Lamp assembly keeps the bulb mesh visible; emissive bulbs are deferred until after translucent shades are drawn so the shade does not paint the bulb into a dark silhouette.
 - The forward shader adds a view-aligned, distance-focused transmission lobe on translucent shades. It uses a warm transmission tint and a narrow near-bulb falloff, producing a shaped hotspot rather than a flat glowing shell.
 - Shade materials retain their authored alpha/transmission values and render in the transparent pass; emissive bulbs are drawn afterward, preserving both the translucent glow and a clearly readable 3D bulb model.
+
+### Destructible lamp tops
+
+- Procedural lamp roots now receive a Lua `LampBreak` component with the catalog `shade_break_force` threshold.
+- A hard velocity change breaks the top off: the bulb `PointLight` is disabled and its emissive term is cleared, then the original shade/bulb children are removed.
+- The detached shade and bulb are spawned as separate scene-root props with their own dynamic `RigidBody` components; they are no longer children of the lamp body.
+- The detached bulb carries `BulbBreak`; on floor contact it is replaced by lightweight physical `glass_fragment` props using the `glass` material.
+- Regression coverage: `TestLampBreakTopSeparatesShadeAndBulbAndTurnsBulbOff` verifies light-off state, separate props, and bulb-to-glass replacement.

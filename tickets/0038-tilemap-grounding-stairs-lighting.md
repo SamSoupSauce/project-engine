@@ -68,3 +68,10 @@ The Lua FPS controller is functional, but movement is decoupled from actual envi
 - Exposed the component through `AddComponent`, prefab details, `GetComponent`, serialization, help/docs, and Lua controls: `SetTimeOfDay`, `GetTimeOfDay`, `SetTimeScale`, `GetTimeScale`, `AdvanceTime`, and `IsDaytime`.
 - Kitchen sink's `museum_sun` now uses `SunLight` with a 24-hour cycle in eight real minutes; the point-light lamps remain independent night lighting.
 - Verified a live noon frame and a midnight frame through `engine.capture_frame`; the sun contribution is present at noon and off at midnight while lamp lighting remains.
+
+### ParentTranslate hook
+
+- Added `GameObject.ParentTranslate(delta)` and `TransformComponent.ParentTranslate(delta)`.
+- The call cascades through every spawned Transform in the object tree; unspawned nodes are ignored so prefab/editor instances do not move with runtime parents.
+- Exposed through Lua `GameObject:ParentTranslate(x, y, z)` and `Transform:ParentTranslate(x, y, z)`, plus `obj:CallHook("ParentTranslate", ...)`; components implementing `ParentTranslateHook.OnParentTranslate` are notified.
+- Covered by `TestParentTranslateMovesSpawnedTreeOnly`, `TestParentTranslateDispatchesComponentHook`, and `TestParentTranslateLuaMovesSpawnedTree`.

@@ -38,6 +38,7 @@ var componentDocs = map[string]componentDoc{
 			"GetLocation() -> {x, y, z}",
 			"SetLocation(x, y, z)",
 			"Translate(dx, dy, dz)",
+			"ParentTranslate(dx, dy, dz) (spawned tree cascade)",
 			"GetRotation() -> rx, ry, rz",
 			"SetRotation(rx, ry, rz)",
 			"GetScale() -> sx, sy, sz",

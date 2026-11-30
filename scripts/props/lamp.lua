@@ -27,6 +27,14 @@ local function pick_part(list, accepted_tags)
     return PropAssembly.weighted_pick(pool)
 end
 
+local function ensure_lamp_break()
+    if LampBreak ~= nil then return LampBreak end
+    local path = workspace_paths().scripts .. "/components/LampBreak.lua"
+    local ok = pcall(dofile, path)
+    if ok and LampBreak ~= nil then return LampBreak end
+    return nil
+end
+
 local function attach_part(root, part, socket)
     if part == nil then return nil end
     local obj = PropAssembly.spawn(PREFAB_BASE .. part.id)
@@ -62,8 +70,20 @@ function Lamp.spawn(opts)
 
     local shade = pick_part(cat.shades or {}, body.accepted_shade_tags)
     local bulb = pick_part(cat.bulbs or {}, body.accepted_bulb_tags)
-    attach_part(root, shade, body.shade_socket)
-    attach_part(root, bulb, body.bulb_socket)
+    local shade_obj = attach_part(root, shade, body.shade_socket)
+    local bulb_obj = attach_part(root, bulb, body.bulb_socket)
+    local break_def = ensure_lamp_break()
+    if break_def ~= nil then
+        root:AddComponent(break_def, {
+            break_force = tonumber(cat.shade_break_force) or 4.0,
+            shade_prefab = shade ~= nil and (PREFAB_BASE .. shade.id) or "",
+            bulb_prefab = bulb ~= nil and (PREFAB_BASE .. bulb.id) or "",
+            shade_id = shade ~= nil and shade.id or "",
+            bulb_id = bulb ~= nil and bulb.id or "",
+        })
+    end
+    _ = shade_obj
+    _ = bulb_obj
     return root
 end
 

@@ -729,6 +729,9 @@ func (s *PrefabService) attachComponentFromSpec(obj *engine.GameObject, spec eng
 		}
 		if broken, ok := detailBool(details, "broken"); ok {
 			fc.Broken = broken
+			if v, ok := detailFloat(details, "min_damage_impulse"); ok {
+				fc.MinDamageImpulse = float32(v)
+			}
 		}
 		obj.AddComponent(fc)
 		return nil

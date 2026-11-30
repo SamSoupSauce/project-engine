@@ -1,0 +1,25 @@
+{
+  "id": "glass_fragment",
+  "name": "Glass Fragment",
+  "active": true,
+  "components": [
+    {
+      "name": "Mesh",
+      "details": {
+        "file_path": "assets/models/props/glass_fragment.gltf"
+      }
+    },
+    {
+      "name": "MeshRenderable",
+      "details": {
+        "visible": true
+      }
+    },
+    {
+      "name": "Material",
+      "details": {
+        "material_id": "glass"
+      }
+    }
+  ]
+}

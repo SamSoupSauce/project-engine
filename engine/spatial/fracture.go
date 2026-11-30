@@ -15,6 +15,7 @@ const (
 	FractureSplinter FractureMode = iota // Wooden drawers/furniture splintering into matchwood debris
 	FractureShatter                      // Glass/ceramic props shattering into persistent floor HazardShards
 	FractureDeform                       // Metal pans/toasters denting/deforming cleanly under heavy strikes
+	FractureGlass                        // Thin glass (lightbulbs/windows) shattering into glass debris
 )
 
 // PropIntegrityTier differentiates lightweight fragile props from heavy two-handed furniture.
@@ -57,6 +58,18 @@ func DefaultCeramicShardPrefab() DebrisPrefab {
 		Mass:        0.06,
 		HalfExtents: engine.NewVector3(0.06, 0.015, 0.06),
 		ScatterVel:  4.0,
+	}
+}
+
+// DefaultGlassShardPrefab returns lightweight glass fragments used by bulbs and windows.
+func DefaultGlassShardPrefab() DebrisPrefab {
+	return DebrisPrefab{
+		MeshID:      "ceramic_fragment",
+		MaterialID:  "glass",
+		Count:       6,
+		Mass:        0.035,
+		HalfExtents: engine.NewVector3(0.035, 0.01, 0.035),
+		ScatterVel:  3.6,
 	}
 }
 
@@ -132,6 +145,8 @@ func NewFractureComponent(mode FractureMode, integrity PropIntegrityTier, health
 		fc.DebrisPrefab = DefaultMatchwoodPrefab()
 	case FractureShatter:
 		fc.DebrisPrefab = DefaultCeramicShardPrefab()
+	case FractureGlass:
+		fc.DebrisPrefab = DefaultGlassShardPrefab()
 	case FractureDeform:
 		fc.DebrisPrefab = DebrisPrefab{
 			MeshID:      "metal_scrap",
@@ -348,7 +363,7 @@ func (fc *FractureComponent) Fracture(point, normal engine.Vector3, impulse floa
 		ImpactPoint:   pos,
 		ImpactNormal:  normVec3(normal),
 		ImpactImpulse: impulse,
-		SpawnHazard:   fc.FractureMode == FractureShatter,
+		SpawnHazard:   fc.FractureMode == FractureShatter || fc.FractureMode == FractureGlass,
 	}
 
 	// Detach from any active physics grab cleanly before tearing down source RigidBody.

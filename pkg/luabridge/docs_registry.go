@@ -64,6 +64,7 @@ var engineLifecycleHooksDocs = []DocsHookItem{
 	{Name: "Despawn", Signature: "Despawn(self, sender, data)", Description: "Called immediately before a GameObject is despawned and destroyed."},
 	{Name: "Render", Signature: "Render(self, gfx)", Description: "Optional per-frame draw hook; <ScriptName>_Render is preferred when a script name is present."},
 	{Name: "Update", Signature: "Update(sender, hookName, argsTable)", Description: "Generic observer invoked before every hook except Tick; receives the sender, hook name, and extra arguments."},
+	{Name: "ParentTranslate", Signature: "ParentTranslate(dx, dy, dz)", Description: "Translates the TransformComponents of the spawned GameObject tree; unspawned nodes are ignored. Also reachable through obj:CallHook('ParentTranslate', dx, dy, dz)."},
 }
 
 var builtinSubsystemDocs = map[string]DocsSubsystemItem{

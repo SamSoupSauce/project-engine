@@ -224,6 +224,13 @@ def shade_globe():
     write_gltf("lamp_shade_globe_frosted", m, (0.88, 0.94, 1.0), "glass")
 
 
+def glass_fragment():
+    m = MeshBuilder()
+    # A small flat shard; the lamp break logic scales a handful of these.
+    m.box((0.0, 0.0, 0.0), (0.055, 0.012, 0.032))
+    write_gltf("glass_fragment", m, (0.78, 0.90, 0.96), "glass")
+
+
 def bulb_warm():
     m = MeshBuilder()
     m.sphere((0, 0, 0), 0.058)
@@ -259,3 +266,4 @@ if __name__ == "__main__":
     bulb_warm()
     bulb_clear()
     bulb_globe()
+    glass_fragment()

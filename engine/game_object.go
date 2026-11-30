@@ -239,6 +239,48 @@ func (go_ *GameObject) SetSpawned(spawned bool) {
 	go_.mu.Unlock()
 }
 
+// ParentTranslateHook is an optional component capability invoked when a
+// spawned parent translates its tree.
+type ParentTranslateHook interface {
+	OnParentTranslate(delta Vector3)
+}
+
+// ParentTranslate translates the TransformComponent of this spawned GameObject
+// and every spawned descendant by delta. Unspawned nodes are intentionally
+// ignored so editor-only/prefab instances never move with runtime parents.
+func (go_ *GameObject) ParentTranslate(delta Vector3) {
+	go_.translateSpawnedTree(delta)
+}
+
+func (go_ *GameObject) translateSpawnedTree(delta Vector3) {
+	if go_ == nil {
+		return
+	}
+
+	go_.mu.RLock()
+	if !go_.spawned {
+		go_.mu.RUnlock()
+		return
+	}
+	components := make([]Component, len(go_.Components))
+	copy(components, go_.Components)
+	children := make([]*GameObject, len(go_.Children))
+	copy(children, go_.Children)
+	go_.mu.RUnlock()
+
+	if tc := go_.GetTransformComponent(); tc != nil {
+		tc.Translate(delta)
+	}
+	for _, component := range components {
+		if hook, ok := component.(ParentTranslateHook); ok {
+			hook.OnParentTranslate(delta)
+		}
+	}
+	for _, child := range children {
+		child.translateSpawnedTree(delta)
+	}
+}
+
 // Emit broadcasts a named event with optional payload data across the owning scene's event bus,
 // or directly to this GameObject subtree when not attached to a scene.
 func (go_ *GameObject) Emit(name string, data any) {

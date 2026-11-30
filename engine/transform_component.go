@@ -63,6 +63,19 @@ func (t *TransformComponent) Translate(delta Vector3) {
 	t.SetPosition(NewVector3(cur.X+delta.X, cur.Y+delta.Y, cur.Z+delta.Z))
 }
 
+// ParentTranslate propagates a parent translation through the owning spawned
+// GameObject tree. When detached, it falls back to a local translate.
+func (t *TransformComponent) ParentTranslate(delta Vector3) {
+	if t == nil {
+		return
+	}
+	if t.Owner != nil {
+		t.Owner.ParentTranslate(delta)
+		return
+	}
+	t.Translate(delta)
+}
+
 // GetRotation returns Euler angles in degrees.
 func (t *TransformComponent) GetRotation() Vector3 {
 	return t.Value().Rotation

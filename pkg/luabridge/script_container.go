@@ -41,6 +41,13 @@ func (c *ScriptContainerComponent) Init(owner *engine.GameObject) {
 	}
 }
 
+// OnParentTranslate forwards the translation to every hosted script.
+func (c *ScriptContainerComponent) OnParentTranslate(delta engine.Vector3) {
+	for _, sc := range c.Scripts() {
+		sc.OnParentTranslate(delta)
+	}
+}
+
 // Update satisfies engine.Component; scripts tick through OnTick.
 func (c *ScriptContainerComponent) Update(dt float32) {}
 

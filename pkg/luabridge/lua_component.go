@@ -554,6 +554,18 @@ func (lc *LuaComponent) OnDespawn(sender *engine.GameObject, data any) {
 	})
 }
 
+// OnParentTranslate forwards a spawned-tree translation to a Lua ParentTranslate
+// method when the component defines one.
+func (lc *LuaComponent) OnParentTranslate(delta engine.Vector3) {
+	lc.callMethod("ParentTranslate", func(L *lua.LState) []lua.LValue {
+		return []lua.LValue{
+			lua.LNumber(delta.X),
+			lua.LNumber(delta.Y),
+			lua.LNumber(delta.Z),
+		}
+	})
+}
+
 // OnEvent dispatches matching declared hooks or prototype methods when an event fires on the owner.
 func (lc *LuaComponent) OnEvent(name string, sender *engine.GameObject, data any) {
 	lc.dispatchUpdate(sender, "Event", func(L *lua.LState) []lua.LValue {

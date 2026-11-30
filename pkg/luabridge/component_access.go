@@ -392,6 +392,16 @@ func transformComponentMethods() map[string]lua.LGFunction {
 			tc.Translate(engine.NewVector3(float32(L.CheckNumber(2)), float32(L.CheckNumber(3)), float32(L.CheckNumber(4))))
 			return 0
 		},
+		"ParentTranslate": func(L *lua.LState) int {
+			tc := checkTransformComponent(L, 1)
+			delta := parseVec3Args(L, 2)
+			if tc.Owner != nil {
+				tc.Owner.ParentTranslate(delta)
+			} else {
+				tc.Translate(delta)
+			}
+			return 0
+		},
 		"GetRotation": func(L *lua.LState) int {
 			tc := checkTransformComponent(L, 1)
 			r := tc.GetRotation()
