@@ -47,5 +47,44 @@ func TestParentTranslateLuaMovesSpawnedTree(t *testing.T) {
 	`); err != nil {
 		t.Fatalf("parent translate lua error: %v", err)
 	}
-	_ = scene
+}
+
+func TestTransformTranslateLuaDispatchesChildParentTranslateHook(t *testing.T) {
+	bridge, scene, world, paths := newKitchenSinkTestScene(t)
+	defer bridge.Close()
+	defer world.Destroy()
+	if err := bridge.L.DoFile(filepath.Join(paths.ScriptsDir, "scenes", "kitchen_sink.lua")); err != nil {
+		t.Fatalf("load scene script: %v", err)
+	}
+	pushScene(bridge.L, scene)
+	bridge.L.SetGlobal("test_scene", bridge.L.Get(-1))
+	bridge.L.Pop(1)
+	if _, err := bridge.Execute(`
+		local parent = Engine.CreateGameObject("PT Hook Parent", { id = "pt_hook_parent" })
+		local pt = parent:AddComponent("Transform")
+		pt:SetPosition(1, 2, 3)
+		local child = Engine.CreateGameObject("PT Hook Child", { id = "pt_hook_child" })
+		child:AddComponent("Transform"):SetPosition(4, 5, 6)
+		parent:AddChild(child)
+		test_scene:Spawn(parent)
+
+		local Listener = Component("ParentTranslateListener", { seen = false }, {})
+		function Listener:ParentTranslate(parent_tc, position)
+			self.seen = true
+			pt_hook_parent_seen = parent_tc ~= nil
+			pt_hook_x, pt_hook_y, pt_hook_z = position.x, position.y, position.z
+		end
+		local listener = child:AddComponent(Listener)
+		pt:Translate(2, 3, 4)
+		assert(listener.seen == true, "Transform.Translate did not trigger child ParentTranslate hook")
+	`); err != nil {
+		t.Fatalf("transform translate hook lua error: %v", err)
+	}
+	got, err := bridge.Execute("return tostring(pt_hook_parent_seen)..','..tostring(pt_hook_x)..','..tostring(pt_hook_y)..','..tostring(pt_hook_z)")
+	if err != nil {
+		t.Fatalf("read hook values: %v", err)
+	}
+	if got != "true,3,5,7" {
+		t.Fatalf("hook values = %q, want true,3,5,7", got)
+	}
 }

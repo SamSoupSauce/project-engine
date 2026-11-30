@@ -31,29 +31,40 @@ func TestParentTranslateMovesSpawnedTreeOnly(t *testing.T) {
 
 func TestParentTranslateDispatchesComponentHook(t *testing.T) {
 	scene := NewBaseScene("ParentTranslateHookTest")
-	obj := NewGameObject("obj", "Object")
-	obj.AddComponent(NewTransformComponentAt(NewVector3(0, 0, 0)))
+	parent := NewGameObject("parent", "Parent")
+	parent.AddComponent(NewTransformComponentAt(NewVector3(0, 0, 0)))
+	child := NewGameObject("child", "Child")
+	child.AddComponent(NewTransformComponentAt(NewVector3(1, 1, 1)))
+	parent.AddChild(child)
 	hook := &parentTranslateCapture{}
-	obj.AddComponent(hook)
-	scene.Spawn(obj, nil)
+	child.AddComponent(hook)
+	scene.Spawn(parent, nil)
 
-	obj.ParentTranslate(NewVector3(2, 3, 4))
+	parent.GetTransformComponent().Translate(NewVector3(2, 3, 4))
 
-	if hook.delta != NewVector3(2, 3, 4) {
-		t.Fatalf("hook delta = %+v, want (2,3,4)", hook.delta)
+	if hook.parent != parent.GetTransformComponent() {
+		t.Fatal("hook did not receive the parent Transform component")
 	}
-	if got := obj.GetTransformComponent().GetPosition(); got != NewVector3(2, 3, 4) {
+	if hook.position != NewVector3(2, 3, 4) {
+		t.Fatalf("hook position = %+v, want (2,3,4)", hook.position)
+	}
+	if got := parent.GetTransformComponent().GetPosition(); got != NewVector3(2, 3, 4) {
 		t.Fatalf("object position = %+v, want (2,3,4)", got)
+	}
+	if got := child.GetWorldTransform().Position; got != NewVector3(3, 4, 5) {
+		t.Fatalf("child world position = %+v, want (3,4,5)", got)
 	}
 }
 
 type parentTranslateCapture struct {
-	delta Vector3
+	parent   *TransformComponent
+	position Vector3
 }
 
 func (p *parentTranslateCapture) Init(*GameObject) {}
 func (p *parentTranslateCapture) Update(float32)   {}
 func (p *parentTranslateCapture) Destroy()         {}
-func (p *parentTranslateCapture) OnParentTranslate(delta Vector3) {
-	p.delta = delta
+func (p *parentTranslateCapture) OnParentTranslate(parent *TransformComponent, newPosition Vector3) {
+	p.parent = parent
+	p.position = newPosition
 }

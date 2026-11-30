@@ -42,9 +42,9 @@ func (c *ScriptContainerComponent) Init(owner *engine.GameObject) {
 }
 
 // OnParentTranslate forwards the translation to every hosted script.
-func (c *ScriptContainerComponent) OnParentTranslate(delta engine.Vector3) {
+func (c *ScriptContainerComponent) OnParentTranslate(parent *engine.TransformComponent, newPosition engine.Vector3) {
 	for _, sc := range c.Scripts() {
-		sc.OnParentTranslate(delta)
+		sc.OnParentTranslate(parent, newPosition)
 	}
 }
 

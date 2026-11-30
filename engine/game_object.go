@@ -239,10 +239,41 @@ func (go_ *GameObject) SetSpawned(spawned bool) {
 	go_.mu.Unlock()
 }
 
-// ParentTranslateHook is an optional component capability invoked when a
-// spawned parent translates its tree.
+// ParentTranslateHook is an optional component capability invoked on child
+// components when a parent TransformComponent translates.
 type ParentTranslateHook interface {
-	OnParentTranslate(delta Vector3)
+	OnParentTranslate(parent *TransformComponent, newPosition Vector3)
+}
+
+// NotifyParentTranslate informs direct children with a TransformComponent that
+// their parent moved. The hook receives the parent component and the parent's
+// new local position.
+func (go_ *GameObject) NotifyParentTranslate(parent *TransformComponent, newPosition Vector3) {
+	if go_ == nil || parent == nil {
+		return
+	}
+	go_.mu.RLock()
+	children := make([]*GameObject, len(go_.Children))
+	copy(children, go_.Children)
+	go_.mu.RUnlock()
+
+	for _, child := range children {
+		if child == nil || !child.Active {
+			continue
+		}
+		if child.GetTransformComponent() == nil {
+			continue
+		}
+		child.mu.RLock()
+		components := make([]Component, len(child.Components))
+		copy(components, child.Components)
+		child.mu.RUnlock()
+		for _, component := range components {
+			if hook, ok := component.(ParentTranslateHook); ok {
+				hook.OnParentTranslate(parent, newPosition)
+			}
+		}
+	}
 }
 
 // ParentTranslate translates the TransformComponent of this spawned GameObject
@@ -262,19 +293,12 @@ func (go_ *GameObject) translateSpawnedTree(delta Vector3) {
 		go_.mu.RUnlock()
 		return
 	}
-	components := make([]Component, len(go_.Components))
-	copy(components, go_.Components)
 	children := make([]*GameObject, len(go_.Children))
 	copy(children, go_.Children)
 	go_.mu.RUnlock()
 
 	if tc := go_.GetTransformComponent(); tc != nil {
 		tc.Translate(delta)
-	}
-	for _, component := range components {
-		if hook, ok := component.(ParentTranslateHook); ok {
-			hook.OnParentTranslate(delta)
-		}
 	}
 	for _, child := range children {
 		child.translateSpawnedTree(delta)

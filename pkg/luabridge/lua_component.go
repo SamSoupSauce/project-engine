@@ -554,15 +554,11 @@ func (lc *LuaComponent) OnDespawn(sender *engine.GameObject, data any) {
 	})
 }
 
-// OnParentTranslate forwards a spawned-tree translation to a Lua ParentTranslate
-// method when the component defines one.
-func (lc *LuaComponent) OnParentTranslate(delta engine.Vector3) {
+// OnParentTranslate forwards a parent transform movement to a Lua
+// ParentTranslate(parent, newPosition) method when the component defines one.
+func (lc *LuaComponent) OnParentTranslate(parent *engine.TransformComponent, newPosition engine.Vector3) {
 	lc.callMethod("ParentTranslate", func(L *lua.LState) []lua.LValue {
-		return []lua.LValue{
-			lua.LNumber(delta.X),
-			lua.LNumber(delta.Y),
-			lua.LNumber(delta.Z),
-		}
+		return []lua.LValue{transformComponentToLua(L, parent), vec3ToTable(L, newPosition)}
 	})
 }
 

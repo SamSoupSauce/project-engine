@@ -73,5 +73,7 @@ The Lua FPS controller is functional, but movement is decoupled from actual envi
 
 - Added `GameObject.ParentTranslate(delta)` and `TransformComponent.ParentTranslate(delta)`.
 - The call cascades through every spawned Transform in the object tree; unspawned nodes are ignored so prefab/editor instances do not move with runtime parents.
-- Exposed through Lua `GameObject:ParentTranslate(x, y, z)` and `Transform:ParentTranslate(x, y, z)`, plus `obj:CallHook("ParentTranslate", ...)`; components implementing `ParentTranslateHook.OnParentTranslate` are notified.
+- `TransformComponent.Translate` now fires a `ParentTranslate(parent, newPosition)` hook on direct child GameObjects that have a Transform. The hook receives the parent Transform component and the parent's new local Vector3 position.
+- Exposed through Lua `GameObject:ParentTranslate(x, y, z)` and `Transform:ParentTranslate(x, y, z)`, plus `obj:CallHook("ParentTranslate", ...)`; components implementing `ParentTranslateHook.OnParentTranslate(parent, position)` are notified.
+- Lua custom components/scripts can implement `ParentTranslate(parent, position)`; `LuaComponent`, `ScriptComponent`, and `ScriptContainerComponent` forward the hook with a Transform userdata and a `{x,y,z}` position table.
 - Covered by `TestParentTranslateMovesSpawnedTreeOnly`, `TestParentTranslateDispatchesComponentHook`, and `TestParentTranslateLuaMovesSpawnedTree`.

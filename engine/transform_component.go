@@ -57,10 +57,14 @@ func (t *TransformComponent) SetPosition(pos Vector3) {
 	t.Transform.Position = pos
 }
 
-// Translate shifts the 3D location by delta.
+// Translate shifts the 3D location by delta and notifies direct child
+// TransformComponents through the ParentTranslate hook.
 func (t *TransformComponent) Translate(delta Vector3) {
 	cur := t.GetPosition()
 	t.SetPosition(NewVector3(cur.X+delta.X, cur.Y+delta.Y, cur.Z+delta.Z))
+	if t.Owner != nil {
+		t.Owner.NotifyParentTranslate(t, t.GetPosition())
+	}
 }
 
 // ParentTranslate propagates a parent translation through the owning spawned

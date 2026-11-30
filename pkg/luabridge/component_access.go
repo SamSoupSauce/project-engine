@@ -1571,6 +1571,16 @@ func findComponentByName(obj *engine.GameObject, name string) engine.Component {
 	return nil
 }
 
+func transformComponentToLua(L *lua.LState, tc *engine.TransformComponent) lua.LValue {
+	if tc == nil {
+		return lua.LNil
+	}
+	ud := L.NewUserData()
+	ud.Value = tc
+	L.SetMetatable(ud, L.GetTypeMetatable(luaTransformTypeName))
+	return ud
+}
+
 func pushTransformComponent(L *lua.LState, tc *engine.TransformComponent) {
 	if tc == nil {
 		L.Push(lua.LNil)

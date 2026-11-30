@@ -197,10 +197,10 @@ func (sc *ScriptComponent) OnSpawn(sender any) {
 	})
 }
 
-// OnParentTranslate forwards a spawned-tree translation to the script hook.
-func (sc *ScriptComponent) OnParentTranslate(delta engine.Vector3) {
+// OnParentTranslate forwards a parent transform movement to the script hook.
+func (sc *ScriptComponent) OnParentTranslate(parent *engine.TransformComponent, newPosition engine.Vector3) {
 	sc.callScriptHook("ParentTranslate", []lua.LValue{
-		lua.LNumber(delta.X), lua.LNumber(delta.Y), lua.LNumber(delta.Z),
+		transformComponentToLua(sc.Bridge.L, parent), vec3ToTable(sc.Bridge.L, newPosition),
 	})
 }
 
