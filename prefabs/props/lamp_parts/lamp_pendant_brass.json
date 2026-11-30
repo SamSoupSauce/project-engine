@@ -18,10 +18,22 @@
     {
       "name": "RigidBody",
       "details": {
-        "body_type": 0,
-        "mass": 0,
+        "body_type": 2,
+        "mass": 1.2,
+        "half_extents": [
+          0.24,
+          0.45,
+          0.24
+        ],
+        "shape_offset": [
+          0.0,
+          -0.45,
+          0.0
+        ],
         "friction": 0.5,
-        "restitution": 0.05
+        "restitution": 0.05,
+        "linear_damping": 0.02,
+        "angular_damping": 0.12
       }
     }
   ]

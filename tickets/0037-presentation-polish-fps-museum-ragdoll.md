@@ -111,3 +111,22 @@ Now that `kitchen_sink` instantiates props procedurally from Lua (Ticket 0036), 
 - Shell normals are calculated per surface: exterior normals point out of the material, interior normals point into the cavity, and rim normals point through the annular faces. Triangle winding is checked against each face normal while generating the mesh, so back-face lighting and two-sided transmission read correctly.
 - The transparent pass now keeps two-sided rendering enabled for thin-walled transmission shades, allowing the interior surface to catch the bulb falloff rather than appearing as a black hole through the outer shell.
 - Regression coverage: `TestLampShadeAssetsAreHollowShellsWithCorrectNormals` verifies every generated shade has rolled-in interior and exterior normals and sufficient shell geometry.
+
+### Lamp collision and hanging swing
+
+- Tall lamps now have a dynamic root body shaped from the actual floor/base/pole
+  extents (`half_extents` + `shape_offset`) instead of a generic cube at the
+  origin. Every shade and bulb prefab carries a kinematic `follow_parent`
+  collision body synchronized to its visual Transform each physics step.
+- The FPS character now updates on `LayerPlayer`. Attachment parts live on a
+  dedicated `LayerAttachment`; the pair filter lets the player and static world
+  hit lamp parts while keeping lamp parts from colliding with their own dynamic
+  lamp body.
+- Ceiling lamps create a static ceiling anchor and low-friction hinge in
+  `Lamp.spawn`, making the pendant a real pendulum. The anchor is scene-owned and
+  cleaned up when a random lamp is replaced.
+- Detached lamp parts remove their follow body before becoming independent
+  dynamic debris.
+- Verification: walking into the floor lamp stops the FPS character at the tall
+  pole; walking into the pendant shade rotates the lamp around its ceiling hinge
+  while the shade and bulb follow, then the lamp settles at the hinge limit.

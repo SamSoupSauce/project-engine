@@ -441,6 +441,9 @@ func gameObjectMethods(b *LuaBridge) map[string]lua.LGFunction {
 				if he, ok := detailVec3(details, "half_extents"); ok {
 					shape = spatial.BoxShapeDesc(he.X, he.Y, he.Z)
 				}
+				if off, ok := detailVec3(details, "shape_offset"); ok {
+					shape = shape.WithOffset(off)
+				}
 				rb := spatial.NewRigidBody(obj.ID+"_rb", world, bodyType, shape)
 				if v, ok := detailFloat(details, "mass"); ok {
 					rb.Mass = float32(v)
@@ -451,7 +454,25 @@ func gameObjectMethods(b *LuaBridge) map[string]lua.LGFunction {
 				if v, ok := detailFloat(details, "restitution"); ok {
 					rb.Restitution = float32(v)
 				}
+				if v, ok := detailFloat(details, "linear_damping"); ok {
+					rb.LinearDamping = float32(v)
+				}
+				if v, ok := detailFloat(details, "angular_damping"); ok {
+					rb.AngularDamping = float32(v)
+				}
+				if v, ok := detailFloat(details, "gravity_factor"); ok {
+					rb.GravityFactor = float32(v)
+				}
+				if v, ok := detailBool(details, "use_ccd"); ok {
+					rb.UseCCD = v
+				}
+				if v, ok := detailBool(details, "follow_parent"); ok {
+					rb.FollowParent = v
+				}
 				obj.AddComponent(rb)
+				if v, ok := detailFloat(details, "object_layer"); ok {
+					rb.SetObjectLayer(uint32(v))
+				}
 				pushRigidBody(L, rb)
 				return 1
 			case "CharacterController":

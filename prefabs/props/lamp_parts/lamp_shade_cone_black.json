@@ -23,6 +23,29 @@
         "transmission": 0.55,
         "two_sided": true
       }
+    },
+    {
+      "name": "RigidBody",
+      "details": {
+        "body_type": 1,
+        "mass": 0.0,
+        "half_extents": [
+          0.19,
+          0.13,
+          0.19
+        ],
+        "shape_offset": [
+          0,
+          -0.13,
+          0
+        ],
+        "follow_parent": true,
+        "friction": 0.4,
+        "restitution": 0.05,
+        "linear_damping": 0.0,
+        "angular_damping": 0.0,
+        "object_layer": 4
+      }
     }
   ]
 }

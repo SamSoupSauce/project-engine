@@ -47,7 +47,7 @@ Bodies:
 
 - `lamp_table_ceramic` — small/medium shades, E26 bulbs
 - `lamp_floor_steel` — medium/large shades, E26 or E27 bulbs, static
-- `lamp_pendant_brass` — small/large shades, E26 or E27 bulbs, static
+- `lamp_pendant_brass` — small/large shades, E26 or E27 bulbs, dynamic ceiling pendulum
 
 Shades:
 
@@ -78,3 +78,23 @@ hollow, thin-walled shells with exterior and interior surfaces, annular rims,
 and per-surface normals rather than as single open sheets. Part prefabs are
 JSON data under `prefabs/props/lamp_parts/`; they contain
 Mesh/MeshRenderable/Material and the optional RigidBody/PointLight components.
+### Lamp collision and pendulum swing
+
+Lamp parts are real physics objects, not decoration-only meshes:
+
+- `lamp_floor_steel` and `lamp_table_ceramic` use dynamic root bodies with explicit
+  `half_extents` and `shape_offset`, so the collider follows the actual base and
+  pole rather than a generic cube at the origin.
+- Every shade and bulb prefab carries a kinematic `RigidBody` (`follow_parent`)
+  whose collision shape tracks the visual part. These bodies use the dedicated
+  `LayerAttachment` collision layer: the player and static world hit them, while
+  the parent dynamic body ignores them, so a lamp never fights its own parts.
+- Ceiling lamps get an automatically created static anchor and a low-friction
+  hinge in `Lamp.spawn`; the lamp body is dynamic and swings like a wire/chain
+  pendant. The anchor is destroyed with scene teardown and cleaned up when a
+  random lamp is replaced.
+
+The FPS character uses `LayerPlayer` and collides with both the lamp root and the
+attachment parts. The verification path is: path into the steel floor lamp (the
+character stops at the tall pole/shade) and walk into the pendant shade (the
+pendant rotates around the ceiling hinge while its shade/bulb follow).

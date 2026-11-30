@@ -30,12 +30,21 @@ const (
 	LayerMoving       uint32 = 1
 	LayerInteractable uint32 = 2
 	LayerProp         uint32 = 3
-	numObjectLayers   uint32 = 4
+	// LayerAttachment is for kinematic attachment-part colliders that must hit
+	// the player and static world but must not fight the dynamic body they
+	// visually belong to.
+	LayerAttachment uint32 = 4
+	// LayerPlayer distinguishes the character from ordinary dynamic props so
+	// attachment-part colliders can admit the player without admitting the parent body.
+	LayerPlayer     uint32 = 5
+	numObjectLayers uint32 = 6
 
 	LayerMaskNonMoving    uint16 = 1 << LayerNonMoving
 	LayerMaskMoving       uint16 = 1 << LayerMoving
 	LayerMaskInteractable uint16 = 1 << LayerInteractable
 	LayerMaskProp         uint16 = 1 << LayerProp
+	LayerMaskAttachment   uint16 = 1 << LayerAttachment
+	LayerMaskPlayer       uint16 = 1 << LayerPlayer
 	LayerMaskAll          uint16 = 0xFFFF
 
 	broadPhaseNonMoving uint8  = 0
@@ -155,6 +164,18 @@ func NewPhysicsWorld(cfg PhysicsWorldConfig) (*PhysicsWorld, error) {
 			if l1 == LayerNonMoving && l2 == LayerNonMoving {
 				continue
 			}
+			// Attachment parts are collision-only helpers for the player. They
+			// must never collide with their own moving body or with other moving
+			// props, otherwise a parent body and its kinematic child fight.
+			if l1 == LayerAttachment || l2 == LayerAttachment {
+				other := l1
+				if other == LayerAttachment {
+					other = l2
+				}
+				if other != LayerNonMoving && other != LayerPlayer {
+					continue
+				}
+			}
 			C.JPH_ObjectLayerPairFilterTable_EnableCollision(objPairFilter, C.JPH_ObjectLayer(l1), C.JPH_ObjectLayer(l2))
 			if l1 != l2 {
 				C.JPH_ObjectLayerPairFilterTable_EnableCollision(objPairFilter, C.JPH_ObjectLayer(l2), C.JPH_ObjectLayer(l1))
@@ -167,6 +188,8 @@ func NewPhysicsWorld(cfg PhysicsWorldConfig) (*PhysicsWorld, error) {
 	C.JPH_BroadPhaseLayerInterfaceTable_MapObjectToBroadPhaseLayer(bpLayer, C.JPH_ObjectLayer(LayerMoving), C.JPH_BroadPhaseLayer(broadPhaseMoving))
 	C.JPH_BroadPhaseLayerInterfaceTable_MapObjectToBroadPhaseLayer(bpLayer, C.JPH_ObjectLayer(LayerInteractable), C.JPH_BroadPhaseLayer(broadPhaseMoving))
 	C.JPH_BroadPhaseLayerInterfaceTable_MapObjectToBroadPhaseLayer(bpLayer, C.JPH_ObjectLayer(LayerProp), C.JPH_BroadPhaseLayer(broadPhaseMoving))
+	C.JPH_BroadPhaseLayerInterfaceTable_MapObjectToBroadPhaseLayer(bpLayer, C.JPH_ObjectLayer(LayerAttachment), C.JPH_BroadPhaseLayer(broadPhaseMoving))
+	C.JPH_BroadPhaseLayerInterfaceTable_MapObjectToBroadPhaseLayer(bpLayer, C.JPH_ObjectLayer(LayerPlayer), C.JPH_BroadPhaseLayer(broadPhaseMoving))
 
 	objVsBpFilter := C.JPH_ObjectVsBroadPhaseLayerFilterTable_Create(
 		bpLayer, C.uint32_t(numBroadPhaseLayers),
@@ -358,6 +381,10 @@ func (w *PhysicsWorld) StepSimulation(dt float32) int {
 			w.activeGrab.stepLocked(fixed)
 		}
 
+		// Kinematic lamp parts follow their Transform parent without feeding
+		// their body pose back into the hierarchy. Drive them right before the
+		// simulation step so the character sees their current collider pose.
+		w.syncFollowParentBodiesLocked()
 		C.JPH_PhysicsSystem_Update(w.system, C.float(fixed), 1, w.jobSystem)
 		for _, j := range w.joints {
 			if j != nil && !j.Broken {
@@ -535,6 +562,23 @@ func (w *PhysicsWorld) SyncTransforms() {
 	}
 }
 
+// syncFollowParentBodiesLocked updates kinematic follow bodies from the current
+// world transform of their owning GameObject. The world lock is already held.
+func (w *PhysicsWorld) syncFollowParentBodiesLocked() {
+	if w.bodyIface == nil {
+		return
+	}
+	for _, rb := range w.bodies {
+		if rb == nil || rb.BodyID == InvalidBodyID || !rb.FollowParent || rb.Owner == nil {
+			continue
+		}
+		wt := rb.Owner.GetWorldTransform()
+		jp := C.JPH_RVec3{x: C.float(wt.Position.X), y: C.float(wt.Position.Y), z: C.float(wt.Position.Z)}
+		jq := eulerDegToJoltQuat(wt.Rotation)
+		C.JPH_BodyInterface_SetPositionAndRotation(w.bodyIface, C.JPH_BodyID(rb.BodyID), &jp, &jq, C.JPH_Activation_Activate)
+	}
+}
+
 func (w *PhysicsWorld) syncTransformsLocked() {
 	if w.bodyIface == nil {
 		return
@@ -543,7 +587,7 @@ func (w *PhysicsWorld) syncTransformsLocked() {
 		if rb.BodyID == InvalidBodyID || rb.Owner == nil {
 			continue
 		}
-		if rb.BodyType == engine.BodyStatic {
+		if rb.BodyType == engine.BodyStatic || rb.FollowParent {
 			continue
 		}
 		syncBodyToGameObject(w.bodyIface, rb.BodyID, rb.Owner)

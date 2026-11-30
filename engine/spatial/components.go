@@ -30,6 +30,7 @@ type ShapeDesc struct {
 	Radius      float32          // Used by ShapeSphere and ShapeCapsule
 	HalfHeight  float32          // Used by ShapeCapsule (cylinder half-height)
 	HullPoints  []engine.Vector3 // Used by ShapeConvexHull (extracted from .gltf/.glb meshes)
+	Offset      engine.Vector3   // Local-space offset of the collision shape
 }
 
 // ConvexHullShapeDesc creates a convex hull ShapeDesc from local-space vertices.
@@ -46,6 +47,12 @@ func ConvexHullShapeDesc(points []engine.Vector3, fallbackHalfExtents engine.Vec
 // BoxShapeDesc creates a box ShapeDesc from half-extents.
 func BoxShapeDesc(hx, hy, hz float32) ShapeDesc {
 	return ShapeDesc{Kind: ShapeBox, HalfExtents: engine.NewVector3(hx, hy, hz)}
+}
+
+// WithOffset returns a copy of the shape shifted by offset in the body's local space.
+func (s ShapeDesc) WithOffset(offset engine.Vector3) ShapeDesc {
+	s.Offset = offset
+	return s
 }
 
 // SphereShapeDesc creates a sphere ShapeDesc from radius.
@@ -77,6 +84,9 @@ type RigidBody struct {
 	UserData       uint32
 	ObjectLayer    uint32
 	HasCustomLayer bool
+	// FollowParent keeps a kinematic child body glued to its Transform parent
+	// without feeding the body pose back into the child's local Transform.
+	FollowParent bool
 
 	initialPos engine.Vector3
 	initialRot engine.Vector3
@@ -233,6 +243,24 @@ func (rb *RigidBody) AttachToWorld(world *PhysicsWorld) {
 }
 
 func (rb *RigidBody) createJoltShape() *C.JPH_Shape {
+	base := rb.createBaseJoltShape()
+	if base == nil {
+		return nil
+	}
+	offset := rb.Shape.Offset
+	if offset.X == 0 && offset.Y == 0 && offset.Z == 0 {
+		return base
+	}
+	off := C.JPH_Vec3{x: C.float(offset.X), y: C.float(offset.Y), z: C.float(offset.Z)}
+	wrapped := C.JPH_RotatedTranslatedShape_Create(&off, nil, (*C.JPH_Shape)(unsafe.Pointer(base)))
+	C.JPH_Shape_Destroy(base)
+	if wrapped == nil {
+		return nil
+	}
+	return (*C.JPH_Shape)(unsafe.Pointer(wrapped))
+}
+
+func (rb *RigidBody) createBaseJoltShape() *C.JPH_Shape {
 	switch rb.Shape.Kind {
 	case ShapeSphere:
 		r := rb.Shape.Radius
@@ -899,7 +927,7 @@ func (cc *CharacterController) stepLocked(sys *C.JPH_PhysicsSystem, dt float32) 
 		cc.character,
 		C.float(dt),
 		&ext,
-		C.JPH_ObjectLayer(LayerMoving),
+		C.JPH_ObjectLayer(LayerPlayer),
 		sys,
 		nil,
 		nil,

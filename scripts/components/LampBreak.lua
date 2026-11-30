@@ -172,6 +172,10 @@ function LampBreak:spawn_part(prefab, id, source_world, half_x, half_y, half_z, 
         tr:SetScale(scale.x or scale[1] or 1, scale.y or scale[2] or 1, scale.z or scale[3] or 1)
     end
 
+    -- Prefab lamp parts carry kinematic follow bodies so they collide while
+    -- attached. The detached copy becomes an independent dynamic body; remove
+    -- the follow body before installing the dynamic one.
+    obj:RemoveComponent("RigidBody")
     obj:AddComponent("RigidBody", {
         body_type = 2, -- dynamic
         mass = mass or 0.2,

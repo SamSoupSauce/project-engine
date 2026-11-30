@@ -64,7 +64,7 @@
         0.0
       ],
       "mass": 5.5,
-      "static": true
+      "static": false
     },
     {
       "id": "lamp_pendant_brass",
@@ -91,7 +91,7 @@
         0.0
       ],
       "mass": 1.2,
-      "static": true
+      "static": false
     }
   ],
   "shades": [

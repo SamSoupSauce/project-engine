@@ -26,8 +26,20 @@
       "details": {
         "body_type": 2,
         "mass": 2.4,
+        "half_extents": [
+          0.18,
+          0.275,
+          0.18
+        ],
+        "shape_offset": [
+          0.0,
+          0.275,
+          0.0
+        ],
         "friction": 0.5,
-        "restitution": 0.05
+        "restitution": 0.05,
+        "linear_damping": 0.15,
+        "angular_damping": 0.2
       }
     }
   ]

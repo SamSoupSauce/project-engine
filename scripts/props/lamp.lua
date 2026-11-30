@@ -6,6 +6,7 @@ local CATALOG_PATH = "assets/props/lamp.json"
 local PREFAB_BASE = "props/lamp_parts/"
 local catalog = nil
 local random_lamp = nil
+local ceiling_anchors = {}
 
 local function load_catalog()
     if catalog == nil then
@@ -33,6 +34,45 @@ local function ensure_lamp_break()
     local ok = pcall(dofile, path)
     if ok and LampBreak ~= nil then return LampBreak end
     return nil
+end
+
+local function attach_ceiling_swing(root)
+    if root == nil then return nil end
+    local p = root:GetWorldTransform().position
+    local anchor = Engine.CreateGameObject("Lamp Ceiling Anchor", {
+        id = tostring(root.id or "lamp") .. "_ceiling_anchor",
+        position = { p.x, p.y, p.z },
+    })
+    if anchor == nil then return nil end
+    anchor:AddComponent("RigidBody", {
+        body_type = 0,
+        mass = 0,
+        half_extents = { 0.04, 0.04, 0.04 },
+        friction = 0.0,
+        restitution = 0.0,
+    })
+    local joint = root:AddComponent("Constraint", {
+        kind = "hinge",
+        axis = { 1, 0, 0 },
+        anchor = { x = p.x, y = p.y, z = p.z },
+        min_limit = -1.25,
+        max_limit = 1.25,
+        friction = 0.02,
+        break_force = 0,
+        break_torque = 0,
+    })
+    if joint == nil then
+        Engine.DestroyGameObject(anchor)
+        return nil
+    end
+    local ok, err = joint:Attach(anchor)
+    if ok ~= true then
+        print("[Lamp] hinge attach failed: " .. tostring(err))
+        Engine.DestroyGameObject(anchor)
+        return nil
+    end
+    ceiling_anchors[tostring(root.id or "")] = anchor
+    return joint, anchor
 end
 
 local function attach_part(root, part, socket)
@@ -96,6 +136,9 @@ function Lamp.spawn(opts)
             bulb_id = bulb ~= nil and bulb.id or "",
         })
     end
+    if body.mount == "ceiling" then
+        attach_ceiling_swing(root)
+    end
     _ = shade_obj
     _ = bulb_obj
     return root
@@ -142,6 +185,12 @@ end
 
 function SpawnRandomLamp()
     if random_lamp ~= nil then
+        local old_id = tostring(random_lamp.id or "")
+        local old_anchor = ceiling_anchors[old_id]
+        if old_anchor ~= nil then
+            Engine.DestroyGameObject(old_anchor)
+            ceiling_anchors[old_id] = nil
+        end
         Engine.DestroyGameObject(random_lamp)
         random_lamp = nil
     end
