@@ -90,3 +90,9 @@ Now that `kitchen_sink` instantiates props procedurally from Lua (Ticket 0036), 
 - `ConstraintComponent` now exposes `OnJointDisconnected(child, parent, pullVector)` and invokes it before the existing `OnJointBreak` callback when a breakable joint snaps.
 - Lua constraints created through `AddComponent("Constraint", ...)` bind that callback to a `JointDisconnected` hook on the constrained GameObject, dispatched through the normal component/script hook path.
 - Hook arguments are `(child, parent, pullVector)`; filters and listeners use the same `Component(...)`/script conventions as other lifecycle hooks.
+
+### First-person player visibility
+
+- The first-person FPS view now hides the entire procedural stick-figure model, including the previously visible viewmodel arms. The full rig is restored when `FPSController.first_person` is false (third-person toggle).
+- Visibility is applied during `StickFigure` initialization as well as each tick, so the player body cannot flash for one frame at spawn.
+- Regression coverage: `TestFirstPersonHidesEntirePlayerModel`.

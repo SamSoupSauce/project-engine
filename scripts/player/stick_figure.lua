@@ -100,51 +100,43 @@ local StickFigureComponent = Component("StickFigure", {
     ["Tick"] = { "number" },
 })
 
+local function apply_player_visibility(fig)
+    if fig == nil then return end
+    local fps = _G.FPS
+    local firstPerson = fps == nil or fps.active == nil or fps.active.first_person ~= false
+    for name, obj in pairs(fig.parts) do
+        if obj ~= nil then
+            obj:SetActive(not firstPerson)
+            if not firstPerson and fig.base_positions[name] ~= nil then
+                local tr = obj:GetComponent("Transform")
+                local p = fig.base_positions[name]
+                if tr ~= nil then tr:SetPosition(p[1], p[2], p[3]) end
+            end
+        end
+    end
+end
+
 function StickFigureComponent:Init(owner)
     local id = owner.id
-    local fig = { owner = owner, parts = {}, ragdoll = nil }
+    local fig = { owner = owner, parts = {}, base_positions = {}, ragdoll = nil }
     for _, spec in ipairs(PARTS) do
         local obj = spawn_part(owner, spec)
         if obj ~= nil then
             fig.parts[spec.id] = obj
+            fig.base_positions[spec.id] = { spec.pos[1], spec.pos[2], spec.pos[3] }
         end
     end
     figures[id] = fig
+    -- Do not leave a player body visible for the first rendered frame while
+    -- the first-person camera is active.
+    apply_player_visibility(fig)
 end
 
 function StickFigureComponent:Tick(_)
     local id = self:GetOwner().id
     local fig = figures[id]
     if fig == nil then return end
-    local fps = _G.FPS
-    local firstPerson = fps == nil or fps.active == nil or fps.active.first_person ~= false
-    local hidden = {
-        torso = firstPerson,
-        head = firstPerson,
-        upper_leg_l = firstPerson, lower_leg_l = firstPerson, foot_l = firstPerson,
-        upper_leg_r = firstPerson, lower_leg_r = firstPerson, foot_r = firstPerson,
-    }
-    for name, obj in pairs(fig.parts) do
-        if obj ~= nil then
-            obj:SetActive(not (hidden[name] or false))
-        end
-    end
-    -- Keep the visible first-person arms ahead of the near clip plane.
-    if firstPerson then
-        local armPositions = {
-            upper_arm_l = { -0.32, 1.38, -0.42 },
-            lower_arm_l = { -0.32, 1.03, -0.42 },
-            hand_l = { -0.32, 0.82, -0.42 },
-            upper_arm_r = { 0.32, 1.38, -0.42 },
-            lower_arm_r = { 0.32, 1.03, -0.42 },
-            hand_r = { 0.32, 0.82, -0.42 },
-        }
-        for name, pos in pairs(armPositions) do
-            local obj = fig.parts[name]
-            local tr = obj and obj:GetComponent("Transform")
-            if tr ~= nil then tr:SetPosition(pos[1], pos[2], pos[3]) end
-        end
-    end
+    apply_player_visibility(fig)
 end
 
 --- Turn the attached visual figure into a free Jolt ragdoll.
