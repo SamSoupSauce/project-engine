@@ -36,3 +36,20 @@ Now that `kitchen_sink` instantiates props procedurally from Lua (Ticket 0036), 
   - Hallway tile count scales deterministically with registered prop count.
   - Lamp shade alpha/material state registers as transparent with point-light transmission.
   - Player entity instantiates with standard Jolt ragdoll constraints intact.
+
+---
+
+## Clarification Log
+
+- Ticket 0037's lamp-shade presentation requirement is being delivered in `bddd631` on the `0038-tilemap-grounding-stairs-lighting` branch because that branch is the current integration branch.
+- Alpha/two-sided material state is declared in the lamp shade prefabs (`alpha`, `transmission`, `two_sided`) and consumed by the generic Material component; no lamp-specific Go rendering type was added.
+- The renderer uses a second, back-to-front transparent pass after opaque geometry. Transparent draws disable depth writes and culling, then restore GL state. The forward shader flips normals on back faces and adds a bulb-to-shade transmission term.
+
+## Completion
+
+- Lamp shades now render with alpha blending and two-sided geometry.
+- Parented point lights illuminate the inner shade surface; the shader's transmission term makes the bulb visibly glow through linen/cloth/glass shades.
+- Added `SetAlpha`/`GetAlpha`/`SetTwoSided` Lua Material methods and prefab parsing support.
+- Verified with `engine.capture_frame`: the frosted globe pendant shade is visible as a translucent, internally lit sphere; surrounding floor/wall fragments remain lit by the point light.
+- Regression tests cover prefab alpha/two-sided state and shader ambient/point uniforms; package tests pass.
+
