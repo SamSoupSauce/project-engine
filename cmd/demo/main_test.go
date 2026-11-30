@@ -311,3 +311,39 @@ func TestMuseumCorridorScalesFromPropRegistryAndStickRagdoll(t *testing.T) {
 		t.Fatalf("expected no scene warnings, got %v", scene.warnings)
 	}
 }
+
+func TestKitchenSinkCorridorDoesNotKeepLegacyRoomCollider(t *testing.T) {
+	repoRoot := filepath.Clean(filepath.Join("..", ".."))
+	_, paths, err := engine.LoadWorkspaceConfig(repoRoot, true, "")
+	if err != nil {
+		t.Fatalf("LoadWorkspaceConfig failed: %v", err)
+	}
+	scene := newKitchenSinkDemoScene(nil, paths)
+	defer scene.Unload()
+	bridge := luabridge.NewLuaBridge()
+	defer bridge.Close()
+	bridge.SetWorkspacePaths(paths)
+	bridge.BindScene(scene.BaseScene)
+	if scene.physicsWorld != nil {
+		bridge.PrefabEditor().SetPhysicsWorld(scene.physicsWorld)
+	}
+	scene.InitLampScript(bridge)
+	scene.Init()
+	if _, err := bridge.Execute("FPS.active.yaw = 0; FPS.active.cursor_locked = false"); err != nil {
+		t.Fatalf("configure FPS: %v", err)
+	}
+	if !bridge.DispatchInputKey("w", "press") {
+		t.Fatal("W was not dispatched")
+	}
+	for i := 0; i < 400; i++ {
+		scene.Update(0.01)
+	}
+	bridge.DispatchInputKey("w", "release")
+	player := scene.FindByID("player")
+	if player == nil {
+		t.Fatal("player missing")
+	}
+	if z := player.GetTransformComponent().Value().Position.Z; z > -5.0 {
+		t.Fatalf("player hit a legacy room collider before the table bay: z=%v", z)
+	}
+}

@@ -30,7 +30,9 @@ end
 -- Corridor.prop_position(i) places prop i in a bay along the corridor.
 function Corridor.prop_position(i)
     local z = START_Z - (i - 1) * SPACING
-    local x = (i % 2 == 0) and 1.25 or -1.25
+    -- Keep both prop lanes outside the player's central walking line; the
+    -- centre of the corridor stays clear for the FPS character capsule.
+    local x = (i % 2 == 0) and 2.4 or -2.4
     return { x, 0.0, z }
 end
 

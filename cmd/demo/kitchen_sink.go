@@ -126,11 +126,9 @@ func (s *KitchenSinkDemoScene) loadTileMapStage() {
 	s.worldMap = worldMap
 	s.tileStats = computeTileMapStats(tmxPath, worldMap)
 
-	if s.physicsWorld != nil {
-		if _, colErr := spatial.BuildWorldMapCollider(s.physicsWorld, worldMap); colErr != nil {
-			s.warnings = append(s.warnings, fmt.Sprintf("world map collider error: %v", colErr))
-		}
-	}
+	// The legacy TMX remains a stats/mesh source for tooling, but it is not
+	// added to the runtime scene and its fixed room collider is not built. The
+	// procedural museum corridor below owns collision and presentation.
 
 	tileAsset := BuildTileMapGLTFAsset(worldMap)
 	if tileAsset != nil {
@@ -143,7 +141,8 @@ func (s *KitchenSinkDemoScene) loadTileMapStage() {
 		mr := engine.NewMeshRenderable()
 		tileObj.AddComponent(mc)
 		tileObj.AddComponent(mr)
-		s.AddObject(tileObj)
+		// Keep the tile-map stats/asset available for inspection, but the
+		// procedural corridor owns the runtime room shell.
 		s.tileMapObj = tileObj
 	}
 }

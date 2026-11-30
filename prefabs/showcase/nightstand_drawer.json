@@ -47,7 +47,7 @@
     {
       "name": "RigidBody",
       "details": {
-        "body_type": 2,
+        "body_type": 0,
         "mass": 1.1,
         "friction": 0.5,
         "restitution": 0.05
