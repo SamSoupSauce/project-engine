@@ -62,8 +62,14 @@ function Lamp.spawn(opts)
 
     local shade = pick_part(cat.shades or {}, body.accepted_shade_tags)
     local bulb = pick_part(cat.bulbs or {}, body.accepted_bulb_tags)
-    attach_part(root, shade, body.shade_socket)
-    attach_part(root, bulb, body.bulb_socket)
+    local shade_obj = attach_part(root, shade, body.shade_socket)
+    local bulb_obj = attach_part(root, bulb, body.bulb_socket)
+    -- A fabric/metal shade should read as a glowing shell, not as a visible
+    -- bulb mesh. The PointLight remains on the bulb child for actual lighting.
+    if shade_obj ~= nil and bulb_obj ~= nil then
+        local mr = bulb_obj:GetComponent("MeshRenderable")
+        if mr ~= nil then mr:SetVisible(false) end
+    end
     return root
 end
 

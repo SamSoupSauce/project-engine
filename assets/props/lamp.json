@@ -2,8 +2,16 @@
   "shade_break_force": 4.0,
   "bulb_break_force": -1.0,
   "ceiling_sockets": [
-    [-1.8, 2.45, 0.8],
-    [1.6, 2.45, 0.8]
+    [
+      -1.8,
+      2.45,
+      0.8
+    ],
+    [
+      1.6,
+      2.45,
+      0.8
+    ]
   ],
   "bodies": [
     {
@@ -12,10 +20,23 @@
       "mount": "surface",
       "model": "assets/models/props/lamp_body_ceramic.gltf",
       "material": "ceramic",
-      "accepted_shade_tags": ["lamp_shade_small", "lamp_shade_medium"],
-      "accepted_bulb_tags": ["lamp_bulb_e26"],
-      "shade_socket": [0.0, 0.55, 0.0],
-      "bulb_socket": [0.0, 0.58, 0.0],
+      "accepted_shade_tags": [
+        "lamp_shade_small",
+        "lamp_shade_medium"
+      ],
+      "accepted_bulb_tags": [
+        "lamp_bulb_e26"
+      ],
+      "shade_socket": [
+        0.0,
+        0.55,
+        0.0
+      ],
+      "bulb_socket": [
+        0.0,
+        0.45,
+        0.0
+      ],
       "mass": 2.4
     },
     {
@@ -24,10 +45,24 @@
       "mount": "floor",
       "model": "assets/models/props/lamp_body_floor_steel.gltf",
       "material": "metal_steel",
-      "accepted_shade_tags": ["lamp_shade_medium", "lamp_shade_large"],
-      "accepted_bulb_tags": ["lamp_bulb_e26", "lamp_bulb_e27"],
-      "shade_socket": [0.0, 1.38, 0.0],
-      "bulb_socket": [0.0, 1.41, 0.0],
+      "accepted_shade_tags": [
+        "lamp_shade_medium",
+        "lamp_shade_large"
+      ],
+      "accepted_bulb_tags": [
+        "lamp_bulb_e26",
+        "lamp_bulb_e27"
+      ],
+      "shade_socket": [
+        0.0,
+        1.38,
+        0.0
+      ],
+      "bulb_socket": [
+        0.0,
+        1.28,
+        0.0
+      ],
       "mass": 5.5,
       "static": true
     },
@@ -37,10 +72,24 @@
       "mount": "ceiling",
       "model": "assets/models/props/lamp_body_pendant_brass.gltf",
       "material": "",
-      "accepted_shade_tags": ["lamp_shade_small", "lamp_shade_large"],
-      "accepted_bulb_tags": ["lamp_bulb_e26", "lamp_bulb_e27"],
-      "shade_socket": [0.0, -0.50, 0.0],
-      "bulb_socket": [0.0, -0.47, 0.0],
+      "accepted_shade_tags": [
+        "lamp_shade_small",
+        "lamp_shade_large"
+      ],
+      "accepted_bulb_tags": [
+        "lamp_bulb_e26",
+        "lamp_bulb_e27"
+      ],
+      "shade_socket": [
+        0.0,
+        -0.5,
+        0.0
+      ],
+      "bulb_socket": [
+        0.0,
+        -0.6,
+        0.0
+      ],
       "mass": 1.2,
       "static": true
     }
@@ -51,54 +100,117 @@
       "display_name": "Small Linen Shade",
       "model": "assets/models/props/lamp_shade_linen_small.gltf",
       "material": "cloth",
-      "tags": ["lamp_shade_small"],
-      "scale": [1.0, 1.0, 1.0],
-      "color": [0.88, 0.81, 0.66]
+      "tags": [
+        "lamp_shade_small"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.88,
+        0.81,
+        0.66
+      ]
     },
     {
       "id": "lamp_shade_linen_wide",
       "display_name": "Wide Linen Shade",
       "model": "assets/models/props/lamp_shade_linen_wide.gltf",
       "material": "cloth",
-      "tags": ["lamp_shade_medium"],
-      "scale": [1.0, 1.0, 1.0],
-      "color": [0.94, 0.88, 0.76]
+      "tags": [
+        "lamp_shade_medium"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.94,
+        0.88,
+        0.76
+      ]
     },
     {
       "id": "lamp_shade_metal_industrial",
       "display_name": "Industrial Metal Shade",
       "model": "assets/models/props/lamp_shade_metal_industrial.gltf",
       "material": "metal_steel",
-      "tags": ["lamp_shade_large"],
-      "scale": [1.0, 1.0, 1.0],
-      "color": [0.32, 0.35, 0.38]
+      "tags": [
+        "lamp_shade_large"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.32,
+        0.35,
+        0.38
+      ]
     },
     {
       "id": "lamp_shade_cone_black",
       "display_name": "Black Cone Shade",
       "model": "assets/models/props/lamp_shade_cone_black.gltf",
       "material": "metal_steel",
-      "tags": ["lamp_shade_small", "lamp_shade_medium"],
-      "scale": [1.0, 1.0, 1.0],
-      "color": [0.09, 0.1, 0.12]
+      "tags": [
+        "lamp_shade_small",
+        "lamp_shade_medium"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.09,
+        0.1,
+        0.12
+      ]
     },
     {
       "id": "lamp_shade_drum_cream",
       "display_name": "Cream Drum Shade",
       "model": "assets/models/props/lamp_shade_drum_cream.gltf",
       "material": "cloth",
-      "tags": ["lamp_shade_medium", "lamp_shade_large"],
-      "scale": [1.0, 1.0, 1.0],
-      "color": [0.96, 0.86, 0.64]
+      "tags": [
+        "lamp_shade_medium",
+        "lamp_shade_large"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.96,
+        0.86,
+        0.64
+      ]
     },
     {
       "id": "lamp_shade_globe_frosted",
       "display_name": "Frosted Globe Shade",
       "model": "assets/models/props/lamp_shade_globe_frosted.gltf",
       "material": "glass",
-      "tags": ["lamp_shade_small", "lamp_shade_medium"],
-      "scale": [1.0, 1.0, 1.0],
-      "color": [0.88, 0.94, 1.0]
+      "tags": [
+        "lamp_shade_small",
+        "lamp_shade_medium"
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "color": [
+        0.88,
+        0.94,
+        1.0
+      ]
     }
   ],
   "bulbs": [
@@ -107,24 +219,54 @@
       "display_name": "Warm E26 Bulb",
       "model": "assets/models/props/lamp_bulb_e26_warm.gltf",
       "material": "glass",
-      "tags": ["lamp_bulb_e26"],
-      "light": { "color": [1.0, 0.78, 0.5], "intensity": 1.8, "range": 3.0 }
+      "tags": [
+        "lamp_bulb_e26"
+      ],
+      "light": {
+        "color": [
+          1.0,
+          0.78,
+          0.5
+        ],
+        "intensity": 1.8,
+        "range": 3.0
+      }
     },
     {
       "id": "lamp_bulb_e26_clear",
       "display_name": "Clear E26 Bulb",
       "model": "assets/models/props/lamp_bulb_e26_clear.gltf",
       "material": "glass",
-      "tags": ["lamp_bulb_e26"],
-      "light": { "color": [0.9, 0.95, 1.0], "intensity": 1.6, "range": 2.8 }
+      "tags": [
+        "lamp_bulb_e26"
+      ],
+      "light": {
+        "color": [
+          0.9,
+          0.95,
+          1.0
+        ],
+        "intensity": 1.6,
+        "range": 2.8
+      }
     },
     {
       "id": "lamp_bulb_e27_globe",
       "display_name": "Globe E27 Bulb",
       "model": "assets/models/props/lamp_bulb_e27_globe.gltf",
       "material": "glass",
-      "tags": ["lamp_bulb_e27"],
-      "light": { "color": [1.0, 0.9, 0.72], "intensity": 2.0, "range": 3.2 }
+      "tags": [
+        "lamp_bulb_e27"
+      ],
+      "light": {
+        "color": [
+          1.0,
+          0.9,
+          0.72
+        ],
+        "intensity": 2.0,
+        "range": 3.2
+      }
     }
   ]
 }

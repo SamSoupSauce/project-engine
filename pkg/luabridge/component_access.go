@@ -803,6 +803,14 @@ func (b *LuaBridge) registerMaterialComponentType() {
 		L.Push(lua.LNumber(a))
 		return 1
 	})
+	set("SetEmissive", func(L *lua.LState) int {
+		checkMaterialComponent(L, 1).Emissive = float32(L.CheckNumber(2))
+		return 0
+	})
+	set("GetEmissive", func(L *lua.LState) int {
+		L.Push(lua.LNumber(checkMaterialComponent(L, 1).Emissive))
+		return 1
+	})
 	set("SetTwoSided", func(L *lua.LState) int {
 		checkMaterialComponent(L, 1).TwoSided = L.CheckBool(2)
 		return 0
@@ -833,6 +841,8 @@ func (b *LuaBridge) registerMaterialComponentType() {
 			L.Push(lua.LNumber(m.Transmission))
 		case "two_sided", "TwoSided":
 			L.Push(lua.LBool(m.TwoSided))
+		case "emissive", "Emissive":
+			L.Push(lua.LNumber(m.Emissive))
 		case "tint", "Tint":
 			tint, _, _ := m.RenderTint()
 			L.Push(vec3LuaTable(L, tint[0], tint[1], tint[2]))

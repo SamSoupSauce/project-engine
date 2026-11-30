@@ -18,7 +18,13 @@
     {
       "name": "Material",
       "details": {
-        "material_id": "glass"
+        "material_id": "glass",
+        "tint": [
+          1.0,
+          0.86,
+          0.62
+        ],
+        "emissive": 1.8
       }
     },
     {

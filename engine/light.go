@@ -38,6 +38,11 @@ type TransparencyProvider interface {
 	RenderAlpha() (alpha float32, transmission float32, twoSided bool)
 }
 
+// EmissiveProvider exposes a self-lit term for bulbs and other glow sources.
+type EmissiveProvider interface {
+	RenderEmissive() float32
+}
+
 // DensityProvider exposes physical density for auto-mass derivation.
 type DensityProvider interface {
 	Density() float32

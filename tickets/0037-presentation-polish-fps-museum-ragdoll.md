@@ -61,4 +61,10 @@ Now that `kitchen_sink` instantiates props procedurally from Lua (Ticket 0036), 
 - Added `Player.Ragdoll()`: spawns dynamic Jolt parts with hinge constraints to the torso and disables the FPS walking tick.
 - The legacy TMX remains queryable but is hidden in the kitchen scene so the procedural corridor is the visible room shell.
 
+### Lamp shade bulb glow
 
+- Bulb prefabs now carry a warm material tint and an `emissive` term; the generic `MaterialComponent`/`MeshRenderable` path uploads `uEmissive`, so bulbs read as light sources instead of dark glass.
+- Bulb socket offsets now place the bulb inside the shade volume instead of above the shade apex.
+- Lamp assembly hides the bulb mesh when a shade is present; the shade displays the light.
+- The forward shader adds a view-aligned, distance-focused transmission lobe on translucent shades. It uses a warm transmission tint and a narrow near-bulb falloff, producing a shaped hotspot rather than a flat glowing shell.
+- Translucent shade rendering draws the front face only; drawing both faces through alpha blending double-counted the shade and washed out the bulb hotspot.

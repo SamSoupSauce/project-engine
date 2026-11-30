@@ -19,6 +19,7 @@ type MaterialComponent struct {
 	HasAlpha     bool
 	Transmission float32
 	TwoSided     bool
+	Emissive     float32
 }
 
 // NewMaterialComponent resolves id against reg (or the default catalog).
@@ -148,8 +149,17 @@ func (m *MaterialComponent) RenderAlpha() (alpha float32, transmission float32, 
 	return alpha, m.Transmission, m.TwoSided
 }
 
+// RenderEmissive implements engine.EmissiveProvider.
+func (m *MaterialComponent) RenderEmissive() float32 {
+	if m == nil {
+		return 0
+	}
+	return m.Emissive
+}
+
 var _ engine.MaterialProvider = (*MaterialComponent)(nil)
 var _ engine.TransparencyProvider = (*MaterialComponent)(nil)
+var _ engine.EmissiveProvider = (*MaterialComponent)(nil)
 var _ engine.DensityProvider = (*MaterialComponent)(nil)
 
 func findRigidBodyComponent(obj *engine.GameObject) *RigidBodyComponent {

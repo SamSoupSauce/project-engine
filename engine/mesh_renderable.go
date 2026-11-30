@@ -55,6 +55,7 @@ uniform vec3 uTint;
 uniform float uAmbient;
 uniform float uAlpha;
 uniform float uTransmission;
+uniform float uEmissive;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform float uSunIntensity;
@@ -96,6 +97,7 @@ void main() {
     }
     vec3 V = normalize(uCameraPos - vWorldPos);
     vec3 lit = base * max(uAmbient, 0.0);
+    lit += base * max(uEmissive, 0.0);
 
     for (int i = 0; i < MAX_POINT_LIGHTS; i++) {
         if (i >= uPointCount) { break; }
@@ -103,15 +105,32 @@ void main() {
         float d = length(toLight);
         if (d < 0.0001) { continue; }
         float dn = d / uPointRange[i];
-        // Windowed quadratic attenuation: exact 1/(1+d^2) falloff with a soft
-        // range edge so the light does not end in a visible cutoff ring.
+        // Windowed quadratic attenuation with a soft range edge.
         float fade = 1.0 - smoothstep(0.80, 1.0, dn);
         float attenuation = fade / (1.0 + d * d);
         vec3 L = toLight / d;
+        // Use the normal Blinn-Phong response for both solid and translucent
+        // shades; the extra transmission lobe below adds the bulb hotspot.
         lit += base * shade(N, V, L, uPointColor[i], uPointIntensity[i], attenuation);
-        // Light that reaches the viewer through a thin translucent shade.
-        float throughShade = max(dot(-N, L), 0.0);
-        lit += base * uPointColor[i] * (uPointIntensity[i] * attenuation * uTransmission * throughShade * 0.85);
+
+        // A bulb inside a translucent shade lights the shade's inner surface.
+        // The view-aligned lobe is what makes the bulb read as a shaped glow
+        // through the fabric instead of a flat translucent shell.
+        vec3 interiorN = gl_FrontFacing ? -N : N;
+        float inner = max(dot(interiorN, L), 0.0);
+        float viewAlign = max(dot(L, -V), 0.0);
+        float bulbGlow = pow(viewAlign, 12.0) * (0.35 + 0.65 * inner);
+        // Distance falloff around the bulb gives the shade a visible shaped
+        // gradient even when the shade's own normal is not facing the bulb.
+        float nearGlow = exp(-d * d * 18.0);
+        // Transmission should retain the bulb's warm light even through dark
+        // metal shades; otherwise a black shade stays a black shell. Keep this
+        // tint explicit so a cool bulb does not turn the fabric cyan.
+        vec3 transmittedTint = mix(vec3(1.0, 0.92, 0.78), base, 0.25);
+        vec3 transmittedColor = vec3(1.0, 0.78, 0.52);
+        lit += transmittedTint * transmittedColor *
+            (uPointIntensity[i] * attenuation * uTransmission *
+             (0.05 * inner + 8.0 * bulbGlow + 0.35 * nearGlow));
     }
 
     // One scene-wide directional key light, if a DirectionalLight is registered.
@@ -134,7 +153,7 @@ void main() {
 
     // Transmission lifts the shaded surface slightly so a thin shade glows
     // from the bulb even where the front face normal points away from it.
-    lit += base * uTransmission * 0.35;
+    lit += base * uTransmission * 0.05;
     FragColor = vec4(lit, clamp(uAlpha, 0.0, 1.0));
 }
 `
@@ -292,6 +311,7 @@ type MeshRenderable struct {
 	Alpha         float32
 	Transmission  float32
 	DoubleSided   bool
+	Emissive      float32
 	GL            MeshGLAPI
 	ConstraintErr error
 
@@ -429,7 +449,9 @@ func (m *MeshRenderable) DrawWithLights(viewProj [16]float32, lights []LightData
 			state = api
 			state.SetAlphaBlending(true)
 			state.SetDepthWrite(false)
-			state.SetTwoSided(m.DoubleSided)
+			// Keep the visible translucent face deterministic; drawing both faces
+			// through alpha blending double-counts the shade and washes out the bulb.
+			state.SetTwoSided(m.DoubleSided && m.Transmission <= 0)
 		}
 	}
 	m.GL.BindVertexArray(m.vao)
@@ -458,6 +480,7 @@ func (m *MeshRenderable) uploadMaterialAndLights(lights []LightData, cameraPos V
 	m.GL.Uniform1fv(loc("uAmbient"), 1, &[]float32{defaultAmbientLight}[0])
 	m.GL.Uniform1fv(loc("uAlpha"), 1, &[]float32{alpha}[0])
 	m.GL.Uniform1fv(loc("uTransmission"), 1, &[]float32{m.Transmission}[0])
+	m.GL.Uniform1fv(loc("uEmissive"), 1, &[]float32{m.Emissive}[0])
 	sunDir := [3]float32{0, -1, 0}
 	sunColor := [3]float32{0, 0, 0}
 	sunIntensity := float32(0)
@@ -718,6 +741,7 @@ type meshDrawEntry struct {
 	spec   float32
 	alpha  float32
 	trans  float32
+	emiss  float32
 	twoSid bool
 	dist2  float32
 }
@@ -741,6 +765,7 @@ func (s *BaseScene) DrawMeshRenderables(viewProj [16]float32) int {
 		tint := [3]float32{1, 1, 1}
 		roughness, specular := float32(0.5), float32(0.5)
 		alpha, transmission, twoSided := float32(1), float32(0), false
+		emissive := float32(0)
 		for _, c := range obj.Components {
 			if mp, ok := c.(MaterialProvider); ok {
 				tint, roughness, specular = mp.RenderTint()
@@ -748,16 +773,20 @@ func (s *BaseScene) DrawMeshRenderables(viewProj [16]float32) int {
 			if tp, ok := c.(TransparencyProvider); ok {
 				alpha, transmission, twoSided = tp.RenderAlpha()
 			}
+			if ep, ok := c.(EmissiveProvider); ok {
+				emissive = ep.RenderEmissive()
+			}
 		}
 		mr.Alpha = alpha
 		mr.Transmission = transmission
 		mr.DoubleSided = twoSided
+		mr.Emissive = emissive
 		if alpha < 0.999 {
 			pos := obj.GetWorldTransform().Position
 			dx, dy, dz := pos.X-cameraPos.X, pos.Y-cameraPos.Y, pos.Z-cameraPos.Z
 			transparent = append(transparent, meshDrawEntry{
 				obj: obj, mr: mr, tint: tint, rough: roughness, spec: specular,
-				alpha: alpha, trans: transmission, twoSid: twoSided,
+				alpha: alpha, trans: transmission, emiss: emissive, twoSid: twoSided,
 				dist2: dx*dx + dy*dy + dz*dz,
 			})
 			continue
@@ -772,6 +801,7 @@ func (s *BaseScene) DrawMeshRenderables(viewProj [16]float32) int {
 	for _, e := range transparent {
 		e.mr.Alpha = e.alpha
 		e.mr.Transmission = e.trans
+		e.mr.Emissive = e.emiss
 		e.mr.DoubleSided = e.twoSid
 		if err := e.mr.DrawWithLights(viewProj, lights, cameraPos, e.tint, e.rough, e.spec); err == nil {
 			drawn++

@@ -166,6 +166,9 @@ func buildComponentSummaryJSON(c engine.Component) componentSummaryJSON {
 			details["transmission"] = typed.Transmission
 			details["two_sided"] = typed.TwoSided
 		}
+		if typed.Emissive != 0 {
+			details["emissive"] = typed.Emissive
+		}
 		summary.Details = details
 	case *LuaComponent:
 		if typed.Fields != nil {

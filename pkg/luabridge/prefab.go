@@ -782,6 +782,12 @@ func (s *PrefabService) attachComponentFromSpec(obj *engine.GameObject, spec eng
 		if v, ok := detailBool(details, "two_sided"); ok {
 			mc.TwoSided = v
 		}
+		if v, ok := detailVec3(details, "tint"); ok {
+			mc.SetTint(v.X, v.Y, v.Z)
+		}
+		if v, ok := detailFloat(details, "emissive"); ok {
+			mc.Emissive = float32(v)
+		}
 		obj.AddComponent(mc)
 		return nil
 
