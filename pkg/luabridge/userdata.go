@@ -367,6 +367,20 @@ func gameObjectMethods(b *LuaBridge) map[string]lua.LGFunction {
 			case "Material":
 				matID := L.OptString(3, "")
 				mc := components.NewMaterialComponent(matID, nil)
+				if L.GetTop() >= 4 && L.Get(4) != lua.LNil {
+					if details, ok := luaValueToGo(L.Get(4)).(map[string]any); ok {
+						if v, ok := detailFloat(details, "alpha"); ok {
+							mc.Alpha = float32(v)
+							mc.HasAlpha = true
+						}
+						if v, ok := detailFloat(details, "transmission"); ok {
+							mc.Transmission = float32(v)
+						}
+						if v, ok := detailBool(details, "two_sided"); ok {
+							mc.TwoSided = v
+						}
+					}
+				}
 				obj.AddComponent(mc)
 				pushMaterialComponent(L, mc)
 				return 1

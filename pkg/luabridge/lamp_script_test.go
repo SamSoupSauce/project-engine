@@ -45,11 +45,17 @@ func TestLampJSONLuaDefinitionSpawnsParts(t *testing.T) {
 		t.Fatalf("table lamp has %d children, want shade+bulb", len(body.Children))
 	}
 	hasShade, hasBulbLight := false, false
+	var shadeMat *components.MaterialComponent
 	for _, child := range body.Children {
 		for _, c := range child.Components {
 			switch comp := c.(type) {
 			case *components.MaterialComponent:
-				hasShade = true
+				if comp.HasAlpha || shadeMat == nil {
+					shadeMat = comp
+				}
+				if comp.HasAlpha {
+					hasShade = true
+				}
 			case *components.PointLightComponent:
 				hasBulbLight = true
 				if comp.Owner != child {
@@ -65,6 +71,12 @@ func TestLampJSONLuaDefinitionSpawnsParts(t *testing.T) {
 	}
 	if !hasShade || !hasBulbLight {
 		t.Fatalf("lamp children missing shade/bulb components (shade=%v bulb=%v)", hasShade, hasBulbLight)
+	}
+	if shadeMat == nil {
+		t.Fatal("lamp shade material was not resolved")
+	}
+	if alpha, transmission, twoSided := shadeMat.RenderAlpha(); alpha >= 0.999 || transmission <= 0 || !twoSided {
+		t.Fatalf("shade is not translucent/two-sided: alpha=%v transmission=%v twoSided=%v", alpha, transmission, twoSided)
 	}
 	for _, child := range body.Children {
 		if light, ok := child.GetComponent(componentReflectType("PointLight")).(*components.PointLightComponent); ok && light != nil {

@@ -32,6 +32,11 @@ type MaterialProvider interface {
 	RenderTint() (tint [3]float32, roughness float32, specular float32)
 }
 
+// TransparencyProvider exposes alpha-blending and two-sided shade settings.
+type TransparencyProvider interface {
+	RenderAlpha() (alpha float32, transmission float32, twoSided bool)
+}
+
 // DensityProvider exposes physical density for auto-mass derivation.
 type DensityProvider interface {
 	Density() float32

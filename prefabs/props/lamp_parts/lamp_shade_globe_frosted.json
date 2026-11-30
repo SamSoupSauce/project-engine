@@ -18,7 +18,10 @@
     {
       "name": "Material",
       "details": {
-        "material_id": "glass"
+        "material_id": "glass",
+        "alpha": 0.3,
+        "transmission": 0.55,
+        "two_sided": true
       }
     }
   ]

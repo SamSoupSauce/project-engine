@@ -729,6 +729,22 @@ func (b *LuaBridge) registerMaterialComponentType() {
 		checkMaterialComponent(L, 1).ClearTint()
 		return 0
 	})
+	set("SetAlpha", func(L *lua.LState) int {
+		m := checkMaterialComponent(L, 1)
+		m.Alpha = float32(L.CheckNumber(2))
+		m.HasAlpha = true
+		return 0
+	})
+	set("GetAlpha", func(L *lua.LState) int {
+		m := checkMaterialComponent(L, 1)
+		a, _, _ := m.RenderAlpha()
+		L.Push(lua.LNumber(a))
+		return 1
+	})
+	set("SetTwoSided", func(L *lua.LState) int {
+		checkMaterialComponent(L, 1).TwoSided = L.CheckBool(2)
+		return 0
+	})
 
 	b.L.SetField(mt, "__index", b.L.NewFunction(func(L *lua.LState) int {
 		m := checkMaterialComponent(L, 1)
@@ -748,6 +764,13 @@ func (b *LuaBridge) registerMaterialComponentType() {
 			L.Push(lua.LNumber(m.GetFuelValue()))
 		case "has_tint", "HasTint":
 			L.Push(lua.LBool(m.HasTint))
+		case "alpha", "Alpha":
+			alpha, _, _ := m.RenderAlpha()
+			L.Push(lua.LNumber(alpha))
+		case "transmission", "Transmission":
+			L.Push(lua.LNumber(m.Transmission))
+		case "two_sided", "TwoSided":
+			L.Push(lua.LBool(m.TwoSided))
 		case "tint", "Tint":
 			tint, _, _ := m.RenderTint()
 			L.Push(vec3LuaTable(L, tint[0], tint[1], tint[2]))

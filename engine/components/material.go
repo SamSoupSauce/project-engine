@@ -9,12 +9,16 @@ import (
 // gameplay, and visual material properties. It resolves catalog IDs and maps
 // legacy RigidBodyComponent.Material presets when the ID is omitted.
 type MaterialComponent struct {
-	Owner      *engine.GameObject
-	MaterialID string
-	Material   *materials.MaterialType
-	Registry   *materials.Registry
-	Tint       [3]float32
-	HasTint    bool
+	Owner        *engine.GameObject
+	MaterialID   string
+	Material     *materials.MaterialType
+	Registry     *materials.Registry
+	Tint         [3]float32
+	HasTint      bool
+	Alpha        float32
+	HasAlpha     bool
+	Transmission float32
+	TwoSided     bool
 }
 
 // NewMaterialComponent resolves id against reg (or the default catalog).
@@ -130,7 +134,22 @@ func (m *MaterialComponent) RenderTint() (tint [3]float32, roughness float32, sp
 	return m.Material.Visual.Tint, m.Material.Visual.Roughness, 1.0 - m.Material.Visual.Metallic
 }
 
+// RenderAlpha implements engine.TransparencyProvider.
+func (m *MaterialComponent) RenderAlpha() (alpha float32, transmission float32, twoSided bool) {
+	if m == nil {
+		return 1, 0, false
+	}
+	if m.HasAlpha {
+		alpha = m.Alpha
+	}
+	if alpha <= 0 {
+		alpha = 1
+	}
+	return alpha, m.Transmission, m.TwoSided
+}
+
 var _ engine.MaterialProvider = (*MaterialComponent)(nil)
+var _ engine.TransparencyProvider = (*MaterialComponent)(nil)
 var _ engine.DensityProvider = (*MaterialComponent)(nil)
 
 func findRigidBodyComponent(obj *engine.GameObject) *RigidBodyComponent {

@@ -18,7 +18,10 @@
     {
       "name": "Material",
       "details": {
-        "material_id": "metal_steel"
+        "material_id": "metal_steel",
+        "alpha": 0.62,
+        "transmission": 0.55,
+        "two_sided": true
       }
     }
   ]

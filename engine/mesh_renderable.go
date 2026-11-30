@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"sort"
 	"unsafe"
 
 	"github.com/go-gl/gl/v3.3-core/gl"
@@ -52,6 +53,8 @@ const int MAX_SPOT_LIGHTS = 8;
 uniform vec3 uCameraPos;
 uniform vec3 uTint;
 uniform float uAmbient;
+uniform float uAlpha;
+uniform float uTransmission;
 uniform float uRoughness;
 uniform float uSpecular;
 
@@ -83,8 +86,13 @@ void main() {
     if (length(vNormal) < 0.0001) {
         N = vec3(0.0, 1.0, 0.0);
     }
+    // Lamp shades are rendered two-sided so the inner surface receiving the
+    // bulb light remains visible through the translucent outer surface.
+    if (!gl_FrontFacing) {
+        N = -N;
+    }
     vec3 V = normalize(uCameraPos - vWorldPos);
-    vec3 lit = base * 0.18; // ambient
+    vec3 lit = base * max(uAmbient, 0.0);
 
     for (int i = 0; i < MAX_POINT_LIGHTS; i++) {
         if (i >= uPointCount) { break; }
@@ -98,7 +106,11 @@ void main() {
         float fade = 1.0 - smoothstep(0.80, 1.0, dn);
         float nearSoften = 6.0 * pow(1.0 - clamp(dn, 0.0, 1.0), 2.0);
         float attenuation = fade / (1.0 + 0.60 * dn * dn + nearSoften);
-        lit += base * shade(N, V, toLight / d, uPointColor[i], uPointIntensity[i], attenuation);
+        vec3 L = toLight / d;
+        lit += base * shade(N, V, L, uPointColor[i], uPointIntensity[i], attenuation);
+        // Light that reaches the viewer through a thin translucent shade.
+        float throughShade = max(dot(-N, L), 0.0);
+        lit += base * uPointColor[i] * (uPointIntensity[i] * attenuation * uTransmission * throughShade * 0.85);
     }
 
     for (int i = 0; i < MAX_SPOT_LIGHTS; i++) {
@@ -116,7 +128,10 @@ void main() {
         lit += base * shade(N, V, L, uSpotColor[i], uSpotIntensity[i] * cone, attenuation);
     }
 
-    FragColor = vec4(lit, 1.0);
+    // Transmission lifts the shaded surface slightly so a thin shade glows
+    // from the bulb even where the front face normal points away from it.
+    lit += base * uTransmission * 0.35;
+    FragColor = vec4(lit, clamp(uAlpha, 0.0, 1.0));
 }
 `
 
@@ -227,6 +242,31 @@ func (RealMeshGLAPI) Uniform1fv(loc, count int32, value *float32) {
 func (RealMeshGLAPI) Uniform1i(loc, value int32) {
 	gl.Uniform1i(loc, value)
 }
+func (RealMeshGLAPI) SetAlphaBlending(enabled bool) {
+	if enabled {
+		gl.Enable(gl.BLEND)
+		gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+		return
+	}
+	gl.Disable(gl.BLEND)
+}
+
+func (RealMeshGLAPI) SetDepthWrite(enabled bool) {
+	if enabled {
+		gl.DepthMask(true)
+		return
+	}
+	gl.DepthMask(false)
+}
+
+func (RealMeshGLAPI) SetTwoSided(enabled bool) {
+	if enabled {
+		gl.Disable(gl.CULL_FACE)
+		return
+	}
+	gl.Enable(gl.CULL_FACE)
+}
+
 func (RealMeshGLAPI) PolygonModeWireframe(wireframe bool) {
 	if wireframe {
 		gl.PolygonMode(gl.FRONT_AND_BACK, gl.LINE)
@@ -245,6 +285,9 @@ type MeshRenderable struct {
 	Owner         *GameObject
 	Visible       bool
 	Wireframe     bool
+	Alpha         float32
+	Transmission  float32
+	DoubleSided   bool
 	GL            MeshGLAPI
 	ConstraintErr error
 
@@ -260,6 +303,7 @@ type MeshRenderable struct {
 func NewMeshRenderable() *MeshRenderable {
 	return &MeshRenderable{
 		Visible: true,
+		Alpha:   1,
 		GL:      RealMeshGLAPI{},
 	}
 }
@@ -324,6 +368,15 @@ func (m *MeshRenderable) Draw(viewProj [16]float32) error {
 	return m.DrawWithLights(viewProj, nil, Vector3{}, [3]float32{1, 1, 1}, 0.5, 0.5)
 }
 
+// transparentStateGLAPI is implemented by the real GL backend to bracket a
+// translucent draw. Test/mock backends can omit it and still exercise the
+// uniform/draw contract.
+type transparentStateGLAPI interface {
+	SetAlphaBlending(enabled bool)
+	SetDepthWrite(enabled bool)
+	SetTwoSided(enabled bool)
+}
+
 // DrawWithLights validates constraints, uploads geometry, binds material/light
 // uniforms, and issues the OpenGL draw.
 func (m *MeshRenderable) DrawWithLights(viewProj [16]float32, lights []LightData, cameraPos Vector3, tint [3]float32, roughness, specular float32) error {
@@ -361,9 +414,28 @@ func (m *MeshRenderable) DrawWithLights(viewProj [16]float32, lights []LightData
 	if m.Wireframe {
 		m.GL.PolygonModeWireframe(true)
 	}
+	alpha := m.Alpha
+	if alpha <= 0 {
+		alpha = 1
+	}
+	transparent := alpha < 0.999
+	var state transparentStateGLAPI
+	if transparent {
+		if api, ok := m.GL.(transparentStateGLAPI); ok {
+			state = api
+			state.SetAlphaBlending(true)
+			state.SetDepthWrite(false)
+			state.SetTwoSided(m.DoubleSided)
+		}
+	}
 	m.GL.BindVertexArray(m.vao)
 	m.GL.DrawArraysTriangles(0, m.vertexCount)
 	m.GL.BindVertexArray(0)
+	if state != nil {
+		state.SetDepthWrite(true)
+		state.SetAlphaBlending(false)
+		state.SetTwoSided(false)
+	}
 	if m.Wireframe {
 		m.GL.PolygonModeWireframe(false)
 	}
@@ -375,7 +447,13 @@ func (m *MeshRenderable) uploadMaterialAndLights(lights []LightData, cameraPos V
 	loc := func(name string) int32 { return m.GL.UniformLocation(m.program, name) }
 	m.GL.Uniform3fv(loc("uCameraPos"), 1, &[]float32{cameraPos.X, cameraPos.Y, cameraPos.Z}[0])
 	m.GL.Uniform3fv(loc("uTint"), 1, &[]float32{tint[0], tint[1], tint[2]}[0])
+	alpha := m.Alpha
+	if alpha <= 0 {
+		alpha = 1
+	}
 	m.GL.Uniform1fv(loc("uAmbient"), 1, &[]float32{defaultAmbientLight}[0])
+	m.GL.Uniform1fv(loc("uAlpha"), 1, &[]float32{alpha}[0])
+	m.GL.Uniform1fv(loc("uTransmission"), 1, &[]float32{m.Transmission}[0])
 	m.GL.Uniform1fv(loc("uRoughness"), 1, &[]float32{roughness}[0])
 	m.GL.Uniform1fv(loc("uSpecular"), 1, &[]float32{specular}[0])
 
@@ -614,6 +692,18 @@ func (go_ *GameObject) GetMeshRenderable() *MeshRenderable {
 }
 
 // DrawMeshRenderables renders all active GameObjects possessing a valid MeshRenderable + TransformComponent + MeshComponent.
+type meshDrawEntry struct {
+	obj    *GameObject
+	mr     *MeshRenderable
+	tint   [3]float32
+	rough  float32
+	spec   float32
+	alpha  float32
+	trans  float32
+	twoSid bool
+	dist2  float32
+}
+
 func (s *BaseScene) DrawMeshRenderables(viewProj [16]float32) int {
 	if s == nil || s.Root == nil {
 		return 0
@@ -621,22 +711,52 @@ func (s *BaseScene) DrawMeshRenderables(viewProj [16]float32) int {
 	lights := s.CollectLights()
 	cameraPos := s.Camera.Position
 	drawn := 0
+	var transparent []meshDrawEntry
 	for _, obj := range s.collectAllObjects(false) {
 		if obj == nil || !obj.Active {
 			continue
 		}
-		if mr := obj.GetMeshRenderable(); mr != nil && mr.Visible {
-			tint := [3]float32{1, 1, 1}
-			roughness, specular := float32(0.5), float32(0.5)
-			for _, c := range obj.Components {
-				if mp, ok := c.(MaterialProvider); ok {
-					tint, roughness, specular = mp.RenderTint()
-					break
-				}
+		mr := obj.GetMeshRenderable()
+		if mr == nil || !mr.Visible {
+			continue
+		}
+		tint := [3]float32{1, 1, 1}
+		roughness, specular := float32(0.5), float32(0.5)
+		alpha, transmission, twoSided := float32(1), float32(0), false
+		for _, c := range obj.Components {
+			if mp, ok := c.(MaterialProvider); ok {
+				tint, roughness, specular = mp.RenderTint()
 			}
-			if err := mr.DrawWithLights(viewProj, lights, cameraPos, tint, roughness, specular); err == nil {
-				drawn++
+			if tp, ok := c.(TransparencyProvider); ok {
+				alpha, transmission, twoSided = tp.RenderAlpha()
 			}
+		}
+		mr.Alpha = alpha
+		mr.Transmission = transmission
+		mr.DoubleSided = twoSided
+		if alpha < 0.999 {
+			pos := obj.GetWorldTransform().Position
+			dx, dy, dz := pos.X-cameraPos.X, pos.Y-cameraPos.Y, pos.Z-cameraPos.Z
+			transparent = append(transparent, meshDrawEntry{
+				obj: obj, mr: mr, tint: tint, rough: roughness, spec: specular,
+				alpha: alpha, trans: transmission, twoSid: twoSided,
+				dist2: dx*dx + dy*dy + dz*dz,
+			})
+			continue
+		}
+		if err := mr.DrawWithLights(viewProj, lights, cameraPos, tint, roughness, specular); err == nil {
+			drawn++
+		}
+	}
+	sort.SliceStable(transparent, func(i, j int) bool {
+		return transparent[i].dist2 > transparent[j].dist2 // far to near
+	})
+	for _, e := range transparent {
+		e.mr.Alpha = e.alpha
+		e.mr.Transmission = e.trans
+		e.mr.DoubleSided = e.twoSid
+		if err := e.mr.DrawWithLights(viewProj, lights, cameraPos, e.tint, e.rough, e.spec); err == nil {
+			drawn++
 		}
 	}
 	return drawn

@@ -759,6 +759,16 @@ func (s *PrefabService) attachComponentFromSpec(obj *engine.GameObject, spec eng
 		if mc.Material == nil && id != "" {
 			return fmt.Errorf("Material component references unknown material %q", id)
 		}
+		if v, ok := detailFloat(details, "alpha"); ok {
+			mc.Alpha = float32(v)
+			mc.HasAlpha = true
+		}
+		if v, ok := detailFloat(details, "transmission"); ok {
+			mc.Transmission = float32(v)
+		}
+		if v, ok := detailBool(details, "two_sided"); ok {
+			mc.TwoSided = v
+		}
 		obj.AddComponent(mc)
 		return nil
 
