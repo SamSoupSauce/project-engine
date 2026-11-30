@@ -73,6 +73,8 @@ python tools/gen_lamp_models.py
 ```
 
 Models are written to `assets/models/props/lamp_body_*.gltf`,
-`lamp_shade_*.gltf`, and `lamp_bulb_*.gltf`. Part prefabs are JSON data under
-`prefabs/props/lamp_parts/`; they contain Mesh/MeshRenderable/Material and the
-optional RigidBody/PointLight components.
+`lamp_shade_*.gltf`, and `lamp_bulb_*.gltf`. Shade meshes are generated as
+hollow, thin-walled shells with exterior and interior surfaces, annular rims,
+and per-surface normals rather than as single open sheets. Part prefabs are
+JSON data under `prefabs/props/lamp_parts/`; they contain
+Mesh/MeshRenderable/Material and the optional RigidBody/PointLight components.
