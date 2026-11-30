@@ -501,6 +501,11 @@ func gameObjectMethods(b *LuaBridge) map[string]lua.LGFunction {
 				c.SpringFrequency = float32(detailFloatDefault(details, "spring_frequency", 0))
 				c.SpringDamping = float32(detailFloatDefault(details, "spring_damping", 0))
 				obj.AddComponent(c)
+				if b != nil {
+					c.OnJointDisconnected = func(child, parent *engine.GameObject, pull engine.Vector3) {
+						b.dispatchJointDisconnected(child, parent, pull)
+					}
+				}
 				pushConstraintComponent(L, c)
 				return 1
 			default:

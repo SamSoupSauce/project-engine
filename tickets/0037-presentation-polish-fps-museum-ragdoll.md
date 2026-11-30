@@ -84,3 +84,9 @@ Now that `kitchen_sink` instantiates props procedurally from Lua (Ticket 0036), 
 - Bulb meshes are hidden after assembly. The warm transmission/halo on the shade is now the only visible light source; detached bulbs stay hidden and their point lights are disabled immediately.
 - Broken lamp tops receive opposite lateral offsets and impulses, so the shade and bulb become visibly separate props instead of falling as one stack.
 - Regression coverage: `TestLampShowcaseGroundsFloorLampVariesShadesAndHidesBulbs` and the updated `TestLampBreakTopSeparatesShadeAndBulbAndTurnsBulbOff`.
+
+### JointDisconnected hook
+
+- `ConstraintComponent` now exposes `OnJointDisconnected(child, parent, pullVector)` and invokes it before the existing `OnJointBreak` callback when a breakable joint snaps.
+- Lua constraints created through `AddComponent("Constraint", ...)` bind that callback to a `JointDisconnected` hook on the constrained GameObject, dispatched through the normal component/script hook path.
+- Hook arguments are `(child, parent, pullVector)`; filters and listeners use the same `Component(...)`/script conventions as other lifecycle hooks.

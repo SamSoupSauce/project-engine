@@ -971,7 +971,7 @@ func matchesHookArgType(expected string, val lua.LValue) bool {
 		return val.Type() == lua.LTNumber
 	case "boolean":
 		return val.Type() == lua.LTBool
-	case "table":
+	case "table", "Vector3":
 		return val.Type() == lua.LTTable
 	case "function":
 		return val.Type() == lua.LTFunction

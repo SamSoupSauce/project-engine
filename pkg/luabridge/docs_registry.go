@@ -65,6 +65,7 @@ var engineLifecycleHooksDocs = []DocsHookItem{
 	{Name: "Render", Signature: "Render(self, gfx)", Description: "Optional per-frame draw hook; <ScriptName>_Render is preferred when a script name is present."},
 	{Name: "Update", Signature: "Update(sender, hookName, argsTable)", Description: "Generic observer invoked before every hook except Tick; receives the sender, hook name, and extra arguments."},
 	{Name: "ParentTranslate", Signature: "ParentTranslate(parent, newPosition)", Description: "Child-component hook fired by Transform:Translate(parent transform, new local position); direct children with a Transform receive it."},
+	{Name: "JointDisconnected", Signature: "JointDisconnected(child, parent, pullVector)", Description: "Fired on the constrained GameObject when its Constraint joint breaks; receives the released child, the former parent body, and the Jolt pull vector."},
 }
 
 var builtinSubsystemDocs = map[string]DocsSubsystemItem{

@@ -402,23 +402,24 @@ func (r *RigidBodyComponent) BodyID() uint32 {
 
 // ConstraintComponent exposes 1D slider (prismatic) and revolute (hinge) joints with runtime break limits.
 type ConstraintComponent struct {
-	Owner           *engine.GameObject
-	World           *spatial.PhysicsWorld
-	Joint           *spatial.BreakableJoint
-	Kind            spatial.JointKind
-	Axis            engine.Vector3
-	Anchor          engine.Vector3
-	MinLimit        float32
-	MaxLimit        float32
-	MaxFriction     float32
-	BreakForce      float32
-	BreakTorque     float32
-	MotorState      int
-	MotorTarget     float32
-	MotorMaxForce   float32
-	SpringFrequency float32
-	SpringDamping   float32
-	OnJointBreak    func(child, parent *engine.GameObject, pullVec engine.Vector3)
+	Owner               *engine.GameObject
+	World               *spatial.PhysicsWorld
+	Joint               *spatial.BreakableJoint
+	Kind                spatial.JointKind
+	Axis                engine.Vector3
+	Anchor              engine.Vector3
+	MinLimit            float32
+	MaxLimit            float32
+	MaxFriction         float32
+	BreakForce          float32
+	BreakTorque         float32
+	MotorState          int
+	MotorTarget         float32
+	MotorMaxForce       float32
+	SpringFrequency     float32
+	SpringDamping       float32
+	OnJointBreak        func(child, parent *engine.GameObject, pullVec engine.Vector3)
+	OnJointDisconnected func(child, parent *engine.GameObject, pullVec engine.Vector3)
 }
 
 func NewConstraintComponent(world *spatial.PhysicsWorld) *ConstraintComponent {
@@ -560,6 +561,9 @@ func (c *ConstraintComponent) Attach(parentObj *engine.GameObject) error {
 		joint.SetLimitsSpring(c.SpringFrequency, c.SpringDamping)
 	}
 	joint.OnBreak = func(ev spatial.JointBreakEvent) {
+		if c.OnJointDisconnected != nil {
+			c.OnJointDisconnected(c.Owner, parentObj, ev.PullVector)
+		}
 		if c.OnJointBreak != nil {
 			c.OnJointBreak(c.Owner, parentObj, ev.PullVector)
 		}

@@ -186,6 +186,26 @@ var componentDocs = map[string]componentDoc{
 			"Fracture() -> debrisCount",
 		},
 	},
+	"Constraint": {
+		Name:        "Constraint",
+		GoType:      "*components.ConstraintComponent",
+		Description: "Slider or hinge joint between two rigid bodies with optional break-force and break-torque limits.",
+		Fields: []string{
+			"kind, axis, anchor, min_limit / min, max_limit / max, friction, break_force, break_torque, broken",
+		},
+		Methods: []string{
+			"SetPrismaticAxis(axis)",
+			"SetHingeAxis(axis)",
+			"SetAnchor(anchor)",
+			"SetLimits(min, max)",
+			"SetFriction(friction)",
+			"SetBreakForce(force)",
+			"SetBreakTorque(torque)",
+			"Attach(parent) -> bool, errString",
+			"Break() -> bool",
+			"IsBroken() -> bool",
+		},
+	},
 	"ScriptComponent": {
 		Name:        "ScriptComponent",
 		GoType:      "*luabridge.ScriptComponent",
