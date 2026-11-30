@@ -754,6 +754,10 @@ func (s *BaseScene) DrawMeshRenderables(viewProj [16]float32) int {
 	cameraPos := s.Camera.Position
 	drawn := 0
 	var transparent []meshDrawEntry
+	// Emissive props (bulbs) are small, bright objects that live inside lamp
+	// shades. Draw them after the translucent shade so the shade's alpha layer
+	// cannot paint the bulb into a dark silhouette.
+	var glowOverlay []meshDrawEntry
 	for _, obj := range s.collectAllObjects(false) {
 		if obj == nil || !obj.Active {
 			continue
@@ -777,17 +781,20 @@ func (s *BaseScene) DrawMeshRenderables(viewProj [16]float32) int {
 				emissive = ep.RenderEmissive()
 			}
 		}
-		// A shade with transmission is a glowing shell, not a window: keep it in
-		// the opaque geometry pass so the bulb hotspot is not washed out by a
-		// second alpha layer. The authored alpha/transmission still drive the
-		// glow and remain available to tools.
-		if transmission > 0 {
-			alpha = 1
-		}
 		mr.Alpha = alpha
 		mr.Transmission = transmission
 		mr.DoubleSided = twoSided
 		mr.Emissive = emissive
+		if emissive > 0 && alpha >= 0.999 {
+			pos := obj.GetWorldTransform().Position
+			dx, dy, dz := pos.X-cameraPos.X, pos.Y-cameraPos.Y, pos.Z-cameraPos.Z
+			glowOverlay = append(glowOverlay, meshDrawEntry{
+				obj: obj, mr: mr, tint: tint, rough: roughness, spec: specular,
+				alpha: alpha, trans: transmission, emiss: emissive, twoSid: twoSided,
+				dist2: dx*dx + dy*dy + dz*dz,
+			})
+			continue
+		}
 		if alpha < 0.999 {
 			pos := obj.GetWorldTransform().Position
 			dx, dy, dz := pos.X-cameraPos.X, pos.Y-cameraPos.Y, pos.Z-cameraPos.Z
@@ -806,6 +813,18 @@ func (s *BaseScene) DrawMeshRenderables(viewProj [16]float32) int {
 		return transparent[i].dist2 > transparent[j].dist2 // far to near
 	})
 	for _, e := range transparent {
+		e.mr.Alpha = e.alpha
+		e.mr.Transmission = e.trans
+		e.mr.Emissive = e.emiss
+		e.mr.DoubleSided = e.twoSid
+		if err := e.mr.DrawWithLights(viewProj, lights, cameraPos, e.tint, e.rough, e.spec); err == nil {
+			drawn++
+		}
+	}
+	sort.SliceStable(glowOverlay, func(i, j int) bool {
+		return glowOverlay[i].dist2 > glowOverlay[j].dist2
+	})
+	for _, e := range glowOverlay {
 		e.mr.Alpha = e.alpha
 		e.mr.Transmission = e.trans
 		e.mr.Emissive = e.emiss

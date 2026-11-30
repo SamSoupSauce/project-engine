@@ -65,6 +65,6 @@ Now that `kitchen_sink` instantiates props procedurally from Lua (Ticket 0036), 
 
 - Bulb prefabs now carry a warm material tint and an `emissive` term; the generic `MaterialComponent`/`MeshRenderable` path uploads `uEmissive`, so bulbs read as light sources instead of dark glass.
 - Bulb socket offsets now place the bulb inside the shade volume instead of above the shade apex.
-- Lamp assembly hides the bulb mesh when a shade is present; the shade displays the light.
+- Lamp assembly keeps the bulb mesh visible; emissive bulbs are deferred until after translucent shades are drawn so the shade does not paint the bulb into a dark silhouette.
 - The forward shader adds a view-aligned, distance-focused transmission lobe on translucent shades. It uses a warm transmission tint and a narrow near-bulb falloff, producing a shaped hotspot rather than a flat glowing shell.
-- Shade materials retain their authored alpha/transmission values for tooling, but the renderer keeps transmission shades in the opaque pass so the bulb hotspot is not washed out by a second alpha layer. This is what makes the shape read as a glowing shade rather than a translucent window.
+- Shade materials retain their authored alpha/transmission values and render in the transparent pass; emissive bulbs are drawn afterward, preserving both the translucent glow and a clearly readable 3D bulb model.
