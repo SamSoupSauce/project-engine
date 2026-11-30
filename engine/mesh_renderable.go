@@ -777,6 +777,13 @@ func (s *BaseScene) DrawMeshRenderables(viewProj [16]float32) int {
 				emissive = ep.RenderEmissive()
 			}
 		}
+		// A shade with transmission is a glowing shell, not a window: keep it in
+		// the opaque geometry pass so the bulb hotspot is not washed out by a
+		// second alpha layer. The authored alpha/transmission still drive the
+		// glow and remain available to tools.
+		if transmission > 0 {
+			alpha = 1
+		}
 		mr.Alpha = alpha
 		mr.Transmission = transmission
 		mr.DoubleSided = twoSided

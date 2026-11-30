@@ -67,4 +67,4 @@ Now that `kitchen_sink` instantiates props procedurally from Lua (Ticket 0036), 
 - Bulb socket offsets now place the bulb inside the shade volume instead of above the shade apex.
 - Lamp assembly hides the bulb mesh when a shade is present; the shade displays the light.
 - The forward shader adds a view-aligned, distance-focused transmission lobe on translucent shades. It uses a warm transmission tint and a narrow near-bulb falloff, producing a shaped hotspot rather than a flat glowing shell.
-- Translucent shade rendering draws the front face only; drawing both faces through alpha blending double-counted the shade and washed out the bulb hotspot.
+- Shade materials retain their authored alpha/transmission values for tooling, but the renderer keeps transmission shades in the opaque pass so the bulb hotspot is not washed out by a second alpha layer. This is what makes the shape read as a glowing shade rather than a translucent window.
