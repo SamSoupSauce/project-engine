@@ -457,6 +457,32 @@ func runDemo(ctx context.Context, opts demoServerOptions) error {
 		}
 
 		overlay.DrawUI = func() {
+			// The FPS controller owns the mouse while it is active. Draw the
+			// aiming reticle from that same state so the player can see exactly
+			// where the camera ray is centered, even when no interactive object
+			// is under it.
+			if glCtx.CursorLocked {
+				dl := imgui.ForegroundDrawListViewportPtr()
+				cx := float32(glCtx.FramebufferW) * 0.5
+				cy := float32(glCtx.FramebufferH) * 0.5
+				col := imgui.ColorConvertFloat4ToU32(imgui.NewVec4(1.0, 1.0, 1.0, 0.92))
+				shadow := imgui.ColorConvertFloat4ToU32(imgui.NewVec4(0.0, 0.0, 0.0, 0.65))
+				gap, arm := float32(4), float32(10)
+				// Four ticks around a small center dot; the black pass keeps the
+				// white reticle readable against bright walls.
+				for _, thickness := range []float32{3.0, 1.5} {
+					c := col
+					if thickness > 2.0 {
+						c = shadow
+					}
+					dl.AddLineArgs(imgui.NewVec2(cx-gap-arm, cy), imgui.NewVec2(cx-gap, cy), c, thickness)
+					dl.AddLineArgs(imgui.NewVec2(cx+gap, cy), imgui.NewVec2(cx+gap+arm, cy), c, thickness)
+					dl.AddLineArgs(imgui.NewVec2(cx, cy-gap-arm), imgui.NewVec2(cx, cy-gap), c, thickness)
+					dl.AddLineArgs(imgui.NewVec2(cx, cy+gap), imgui.NewVec2(cx, cy+gap+arm), c, thickness)
+				}
+				dl.AddRectFilled(imgui.NewVec2(cx-1, cy-1), imgui.NewVec2(cx+1, cy+1), col)
+			}
+
 			// Draw the interaction overlay before the debug window so it remains
 			// visible when that window is collapsed or has an early return.
 			if scene.interactionCtrl != nil {

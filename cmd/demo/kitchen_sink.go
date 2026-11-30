@@ -35,6 +35,8 @@ type TileMapStats struct {
 //   - All 4 glTF props (rainbow_cube, kitchen_toaster, lamp_ceramic, nightstand_drawer)
 //   - Jolt PhysicsWorld static map colliders, dynamic rigid bodies, interactive verbs, and fracture hazards
 //   - 2D HUD Renderable2D accents + crosshair rendered via OrthoBatcher2D
+var _ engine.SceneController = (*KitchenSinkDemoScene)(nil)
+
 type KitchenSinkDemoScene struct {
 	*engine.BaseScene
 

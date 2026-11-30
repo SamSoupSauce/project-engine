@@ -48,6 +48,46 @@ local function forward_from_angles(yaw_deg, pitch_deg)
     return math.sin(yaw) * cp, math.sin(pitch), -math.cos(yaw) * cp
 end
 
+local function ensure_crosshair()
+    -- The reticle lives in screen space, independent of the player Transform.
+    -- A dot plus two bars reads as a conventional FPS crosshair while keeping
+    -- the controller's camera/movement math entirely in Lua.
+    local center = Engine.FindGameObject("hud_crosshair")
+    if center == nil then
+        center = Engine.CreateGameObject("Crosshair Center", { id = "hud_crosshair" })
+    end
+    local dot = center:GetComponent("Renderable2D")
+    if dot == nil then
+        dot = center:AddComponent("Renderable2D", 0, 4, 4)
+    end
+    dot:SetSize(4, 4)
+    dot:SetAnchor(4) -- AnchorCenter
+    dot:SetColor(255, 255, 255, 220)
+    dot:SetZIndex(30)
+    dot:SetVisible(true)
+
+    local function bar(id, w, h)
+        local obj = Engine.FindGameObject(id)
+        if obj == nil then
+            obj = Engine.CreateGameObject("Crosshair " .. id, { id = id })
+        end
+        local r = obj:GetComponent("Renderable2D")
+        if r == nil then
+            r = obj:AddComponent("Renderable2D", 0, w, h)
+        end
+        r:SetSize(w, h)
+        r:SetAnchor(4) -- AnchorCenter
+        r:SetColor(255, 255, 255, 235)
+        r:SetZIndex(29)
+        r:SetVisible(true)
+        return obj
+    end
+
+    FPS.crosshair = center
+    FPS.crosshair_h = bar("hud_crosshair_h", 18, 2)
+    FPS.crosshair_v = bar("hud_crosshair_v", 2, 18)
+end
+
 function FPSController:Init(owner)
     self.yaw = self.yaw or FPS.yaw or 0
     self.pitch = self.pitch or FPS.pitch or 0
@@ -60,6 +100,7 @@ function FPSController:Init(owner)
     FPS.pitch = self.pitch
     FPS.cursor_locked = true
     Engine.SetCursorLocked(true)
+    ensure_crosshair()
     self:sync_camera()
 end
 

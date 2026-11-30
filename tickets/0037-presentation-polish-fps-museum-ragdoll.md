@@ -30,6 +30,12 @@ Now that `kitchen_sink` instantiates props procedurally from Lua (Ticket 0036), 
   - Connected via `ConstraintComponent` / generic constraints (hinges for knees/elbows, ball-socket/cone limits for shoulders, hips, and neck).
   - Expose an activation hook in Lua (e.g., `Player.Ragdoll()`) that disables kinematic controller locks, unclamps limbs, and lets the body dynamically collapse under gravity and impulse.
 
+### FPS aiming crosshair
+
+- The `FPSController` enables a screen-center reticle while it owns the mouse (cursor lock), so the player can see the camera aim point before anything is hovered.
+- The reticle is four white ticks around a small center dot, with a dark outline pass for readability against bright walls. It is drawn in the ImGui foreground pass and is hidden again when the cursor is released.
+- The controller's existing `hud_crosshair` HUD object is kept as the scene-space reticle anchor; the overlay path guarantees the center cross remains visible in the running demo.
+
 ## Verification & Invariants
 - `./bin/project-engine.exe --headless --scene=kitchen_sink --ticks=120` must exit 0 with zero panics.
 - Automated tests verifying:
