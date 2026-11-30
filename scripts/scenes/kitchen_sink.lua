@@ -165,10 +165,12 @@ function SpawnKitchenSink()
     local corridorRoots = corridor.spawn(#PROPS)
     local sun = Engine.CreateGameObject("Museum Key Light", { id = "museum_sun", position = { 0, 4, 0 } })
     if sun ~= nil then
-        sun:AddComponent("DirectionalLight", {
-            direction = { -0.35, -1.0, -0.25 },
-            intensity = 0.18,
-            color = { 0.82, 0.88, 1.0 },
+        sun:AddComponent("SunLight", {
+            time_of_day = 9.0,
+            time_scale = 0.05, -- 24h cycle in 8 real minutes
+            intensity = 0.72,
+            color = { 1.0, 0.94, 0.82 },
+            dawn_color = { 1.0, 0.52, 0.28 },
         })
         corridorRoots[#corridorRoots + 1] = sun
     end

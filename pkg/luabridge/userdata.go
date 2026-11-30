@@ -385,6 +385,16 @@ func gameObjectMethods(b *LuaBridge) map[string]lua.LGFunction {
 				obj.AddComponent(d)
 				pushDirectionalLight(L, d)
 				return 1
+			case "SunLight":
+				s := components.NewSunLightComponent()
+				if L.GetTop() >= 3 && L.Get(3) != lua.LNil {
+					if details, ok := luaValueToGo(L.Get(3)).(map[string]any); ok {
+						applySunLightDetails(s, details)
+					}
+				}
+				obj.AddComponent(s)
+				pushSunLight(L, s)
+				return 1
 			case "Material":
 				matID := L.OptString(3, "")
 				mc := components.NewMaterialComponent(matID, nil)

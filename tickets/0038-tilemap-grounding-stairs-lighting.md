@@ -61,3 +61,10 @@ The Lua FPS controller is functional, but movement is decoupled from actual envi
   - Lamp test now verifies a parented point light follows its owner transform.
   - Kitchen-sink runtime test verifies active lights are collected after procedural prop spawn.
 - `./bin/project-engine.exe --headless --scene=kitchen_sink --ticks=180` exits 0.
+
+### SunLight day/night cycle
+- Added `SunLight` (`engine/components/sun_light.go`), a scene-wide directional light with `TimeOfDay` (0-24 hours), `TimeScale` (simulated hours per real second), `SunriseHour`, `SunsetHour`, and `DawnColor`.
+- The cycle computes a normalized solar direction, a warm dawn/dusk color blend, and an intensity curve that is zero below the horizon. It uses the existing `LightKindDirectional` renderer path, so no second shader or light buffer was added.
+- Exposed the component through `AddComponent`, prefab details, `GetComponent`, serialization, help/docs, and Lua controls: `SetTimeOfDay`, `GetTimeOfDay`, `SetTimeScale`, `GetTimeScale`, `AdvanceTime`, and `IsDaytime`.
+- Kitchen sink's `museum_sun` now uses `SunLight` with a 24-hour cycle in eight real minutes; the point-light lamps remain independent night lighting.
+- Verified a live noon frame and a midnight frame through `engine.capture_frame`; the sun contribution is present at noon and off at midnight while lamp lighting remains.

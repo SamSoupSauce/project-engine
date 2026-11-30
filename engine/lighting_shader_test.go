@@ -161,3 +161,35 @@ func TestTicket32LightCapIsEnforced(t *testing.T) {
 		t.Fatalf("uPointCount = %d, want 16", got)
 	}
 }
+
+func TestDirectionalSunLightUploadsSunUniforms(t *testing.T) {
+	obj := NewGameObject("lit_sun_toaster", "Lit Sun Toaster")
+	obj.AddComponent(NewTransformComponentAt(NewVector3(0, 0, 0)))
+	mc := NewMeshComponent("../assets/models/props/kitchen_toaster.gltf")
+	if mc.LoadErr != nil {
+		t.Fatalf("load mesh: %v", mc.LoadErr)
+	}
+	obj.AddComponent(mc)
+	mr := NewMeshRenderable()
+	rec := newRecordingMeshGL()
+	mr.GL = rec
+	obj.AddComponent(mr)
+
+	identity := [16]float32{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}
+	lights := []LightData{{
+		Kind: LightKindDirectional, Direction: NewVector3(0, -1, -0.25),
+		Color: NewVector3(1, 0.9, 0.7), Intensity: 0.8, Enabled: true,
+	}}
+	if err := mr.DrawWithLights(identity, lights, NewVector3(0, 1, 5), [3]float32{1, 1, 1}, 0.5, 0.5); err != nil {
+		t.Fatalf("draw: %v", err)
+	}
+	if got := rec.floats["uSunIntensity"]; len(got) != 1 || got[0] != 0.8 {
+		t.Fatalf("uSunIntensity = %v, want 0.8", got)
+	}
+	if got := rec.floats["uSunDir"]; len(got) != 3 || got[1] != -1 {
+		t.Fatalf("uSunDir = %v, want downward direction", got)
+	}
+	if got := rec.ints["uPointCount"]; got != 0 {
+		t.Fatalf("uPointCount = %d, want 0 for a sun-only light set", got)
+	}
+}

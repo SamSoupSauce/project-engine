@@ -21,6 +21,7 @@ const (
 	luaPointLightTypeName       = "PointLight"
 	luaSpotLightTypeName        = "SpotLight"
 	luaDirectionalLightTypeName = "DirectionalLight"
+	luaSunLightTypeName         = "SunLight"
 	luaMaterialTypeName         = "Material"
 	luaConstraintTypeName       = "Constraint"
 	luaCharacterTypeName        = "CharacterController"
@@ -44,6 +45,7 @@ func (b *LuaBridge) registerComponentTypes() {
 	b.registerScriptComponentType()
 	b.registerLightComponentTypes()
 	b.registerDirectionalLightType()
+	b.registerSunLightType()
 	b.registerMaterialComponentType()
 	b.registerConstraintComponentType()
 	b.registerCharacterControllerType()
@@ -184,6 +186,7 @@ func (b *LuaBridge) registerComponentClassGlobals() {
 		{[]string{"PointLight", "PointLightComponent"}, "PointLight", "*components.PointLightComponent"},
 		{[]string{"SpotLight", "SpotLightComponent"}, "SpotLight", "*components.SpotLightComponent"},
 		{[]string{"DirectionalLight", "DirectionalLightComponent"}, "DirectionalLight", "*components.DirectionalLightComponent"},
+		{[]string{"SunLight", "SunLightComponent"}, "SunLight", "*components.SunLightComponent"},
 		{[]string{"Material", "MaterialComponent"}, "Material", "*components.MaterialComponent"},
 		{[]string{"Constraint", "ConstraintComponent"}, "Constraint", "*components.ConstraintComponent"},
 	}
@@ -222,6 +225,7 @@ func (b *LuaBridge) wrapBuiltinComponentMetatables() {
 		luaPointLightTypeName:       "PointLight",
 		luaSpotLightTypeName:        "SpotLight",
 		luaDirectionalLightTypeName: "DirectionalLight",
+		luaSunLightTypeName:         "SunLight",
 		luaMaterialTypeName:         "Material",
 		luaConstraintTypeName:       "Constraint",
 		luaCharacterTypeName:        "CharacterController",
@@ -632,6 +636,81 @@ func (b *LuaBridge) registerDirectionalLightType() {
 		return 1
 	}))
 	b.L.SetField(mt, "__tostring", b.L.NewFunction(func(L *lua.LState) int { L.Push(lua.LString("DirectionalLight")); return 1 }))
+}
+
+func (b *LuaBridge) registerSunLightType() {
+	mt := b.L.NewTypeMetatable(luaSunLightTypeName)
+	methods := b.L.NewTable()
+	set := func(name string, fn lua.LGFunction) { b.L.SetField(methods, name, b.L.NewFunction(fn)) }
+	sun := func(L *lua.LState, idx int) *components.SunLightComponent { return checkSunLight(L, idx) }
+
+	set("SetColor", func(L *lua.LState) int {
+		s := sun(L, 1)
+		s.SetColor(float32(L.CheckNumber(2)), float32(L.CheckNumber(3)), float32(L.CheckNumber(4)))
+		return 0
+	})
+	set("GetColor", func(L *lua.LState) int {
+		s := sun(L, 1)
+		L.Push(lua.LNumber(s.Color[0]))
+		L.Push(lua.LNumber(s.Color[1]))
+		L.Push(lua.LNumber(s.Color[2]))
+		return 3
+	})
+	set("SetIntensity", func(L *lua.LState) int { sun(L, 1).SetIntensity(float32(L.CheckNumber(2))); return 0 })
+	set("GetIntensity", func(L *lua.LState) int { L.Push(lua.LNumber(sun(L, 1).Intensity)); return 1 })
+	set("SetEnabled", func(L *lua.LState) int { sun(L, 1).SetEnabled(L.CheckBool(2)); return 0 })
+	set("IsEnabled", func(L *lua.LState) int { L.Push(lua.LBool(sun(L, 1).Enabled)); return 1 })
+	set("SetTimeOfDay", func(L *lua.LState) int {
+		sun(L, 1).SetTimeOfDay(float32(L.CheckNumber(2)))
+		return 0
+	})
+	set("GetTimeOfDay", func(L *lua.LState) int { L.Push(lua.LNumber(sun(L, 1).GetTimeOfDay())); return 1 })
+	set("SetTimeScale", func(L *lua.LState) int {
+		sun(L, 1).SetTimeScale(float32(L.CheckNumber(2)))
+		return 0
+	})
+	set("GetTimeScale", func(L *lua.LState) int { L.Push(lua.LNumber(sun(L, 1).GetTimeScale())); return 1 })
+	set("AdvanceTime", func(L *lua.LState) int {
+		sun(L, 1).AdvanceTime(float32(L.CheckNumber(2)))
+		return 0
+	})
+	set("IsDaytime", func(L *lua.LState) int { L.Push(lua.LBool(sun(L, 1).IsDaytime())); return 1 })
+
+	b.L.SetField(mt, "__index", b.L.NewFunction(func(L *lua.LState) int {
+		s := sun(L, 1)
+		key := L.CheckString(2)
+		if fn := L.GetField(methods, key); fn != lua.LNil {
+			L.Push(fn)
+			return 1
+		}
+		switch key {
+		case "color", "Color":
+			L.Push(vec3LuaTable(L, s.Color[0], s.Color[1], s.Color[2]))
+		case "intensity", "Intensity":
+			L.Push(lua.LNumber(s.Intensity))
+		case "enabled", "Enabled":
+			L.Push(lua.LBool(s.Enabled))
+		case "direction", "Direction":
+			L.Push(vec3LuaTable(L, s.Direction[0], s.Direction[1], s.Direction[2]))
+		case "time_of_day", "TimeOfDay":
+			L.Push(lua.LNumber(s.TimeOfDay))
+		case "time_scale", "TimeScale":
+			L.Push(lua.LNumber(s.TimeScale))
+		case "sunrise_hour", "SunriseHour":
+			L.Push(lua.LNumber(s.SunriseHour))
+		case "sunset_hour", "SunsetHour":
+			L.Push(lua.LNumber(s.SunsetHour))
+		case "dawn_color", "DawnColor":
+			L.Push(vec3LuaTable(L, s.DawnColor[0], s.DawnColor[1], s.DawnColor[2]))
+		default:
+			L.Push(lua.LNil)
+		}
+		return 1
+	}))
+	b.L.SetField(mt, "__tostring", b.L.NewFunction(func(L *lua.LState) int {
+		L.Push(lua.LString("SunLight"))
+		return 1
+	}))
 }
 
 func (b *LuaBridge) registerLightType(typeName string, base func(*lua.LState, int) *components.LightBase, isSpot bool) {
@@ -1173,6 +1252,8 @@ func componentReflectType(name string) reflect.Type {
 		return reflect.TypeOf((*components.SpotLightComponent)(nil))
 	case "DirectionalLight":
 		return reflect.TypeOf((*components.DirectionalLightComponent)(nil))
+	case "SunLight":
+		return reflect.TypeOf((*components.SunLightComponent)(nil))
 	case "Material":
 		return reflect.TypeOf((*components.MaterialComponent)(nil))
 	case "Constraint":
@@ -1210,6 +1291,8 @@ func componentCanonicalName(comp engine.Component) string {
 		return "SpotLight"
 	case *components.DirectionalLightComponent:
 		return "DirectionalLight"
+	case *components.SunLightComponent:
+		return "SunLight"
 	case *components.MaterialComponent:
 		return "Material"
 	case *components.ConstraintComponent:
@@ -1261,6 +1344,9 @@ func pushEngineComponent(L *lua.LState, comp engine.Component) bool {
 		return true
 	case *components.DirectionalLightComponent:
 		pushDirectionalLight(L, c)
+		return true
+	case *components.SunLightComponent:
+		pushSunLight(L, c)
 		return true
 	case *components.MaterialComponent:
 		pushMaterialComponent(L, c)
@@ -1571,6 +1657,26 @@ func pushDirectionalLight(L *lua.LState, d *components.DirectionalLightComponent
 	ud.Value = d
 	L.SetMetatable(ud, L.GetTypeMetatable(luaDirectionalLightTypeName))
 	L.Push(ud)
+}
+
+func pushSunLight(L *lua.LState, s *components.SunLightComponent) {
+	if s == nil {
+		L.Push(lua.LNil)
+		return
+	}
+	ud := L.NewUserData()
+	ud.Value = s
+	L.SetMetatable(ud, L.GetTypeMetatable(luaSunLightTypeName))
+	L.Push(ud)
+}
+
+func checkSunLight(L *lua.LState, idx int) *components.SunLightComponent {
+	ud := L.CheckUserData(idx)
+	if s, ok := ud.Value.(*components.SunLightComponent); ok && s != nil {
+		return s
+	}
+	L.ArgError(idx, "SunLight expected")
+	return nil
 }
 
 func checkDirectionalLight(L *lua.LState, idx int) *components.DirectionalLightComponent {

@@ -763,6 +763,12 @@ func (s *PrefabService) attachComponentFromSpec(obj *engine.GameObject, spec eng
 		obj.AddComponent(d)
 		return nil
 
+	case "SunLight":
+		s := components.NewSunLightComponent()
+		applySunLightDetails(s, details)
+		obj.AddComponent(s)
+		return nil
+
 	case "Material":
 		id := detailString(details, "material_id")
 		if id == "" {
@@ -1025,6 +1031,28 @@ func sanitizeFileStem(s string) string {
 		}
 	}
 	return sb.String()
+}
+
+func applySunLightDetails(s *components.SunLightComponent, details map[string]any) {
+	if s == nil {
+		return
+	}
+	applyLightDetails(&s.LightBase, details)
+	if v, ok := detailFloat(details, "time_of_day"); ok {
+		s.SetTimeOfDay(float32(v))
+	}
+	if v, ok := detailFloat(details, "time_scale"); ok {
+		s.SetTimeScale(float32(v))
+	}
+	if v, ok := detailFloat(details, "sunrise_hour"); ok {
+		s.SunriseHour = float32(v)
+	}
+	if v, ok := detailFloat(details, "sunset_hour"); ok {
+		s.SunsetHour = float32(v)
+	}
+	if v, ok := detailVec3(details, "dawn_color"); ok {
+		s.DawnColor = [3]float32{v.X, v.Y, v.Z}
+	}
 }
 
 func applyLightDetails(l *components.LightBase, details map[string]any) {

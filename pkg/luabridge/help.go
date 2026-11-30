@@ -218,6 +218,13 @@ var componentDocs = map[string]componentDoc{
 		Fields:      []string{"color, intensity, enabled, direction"},
 		Methods:     []string{"SetColor(r,g,b)", "GetColor() -> r,g,b", "SetIntensity(v)", "GetIntensity() -> float", "SetDirection(x,y,z)", "GetDirection() -> x,y,z", "SetEnabled(bool)", "IsEnabled() -> bool"},
 	},
+	"SunLight": {
+		Name:        "SunLight",
+		GoType:      "*components.SunLightComponent",
+		Description: "Scene-wide solar light with a day/night cycle. TimeOfDay is hours [0,24); TimeScale is simulated hours per real second (0 freezes).",
+		Fields:      []string{"color, intensity, enabled, time_of_day, time_scale, sunrise_hour, sunset_hour, dawn_color"},
+		Methods:     []string{"SetColor(r,g,b)", "GetColor() -> r,g,b", "SetIntensity(v)", "GetIntensity() -> float", "SetEnabled(bool)", "IsEnabled() -> bool", "SetTimeOfDay(hours)", "GetTimeOfDay() -> float", "SetTimeScale(hoursPerSecond)", "GetTimeScale() -> float", "AdvanceTime(hours)", "IsDaytime() -> bool"},
+	},
 	"Material": {
 		Name:        "Material",
 		GoType:      "*components.MaterialComponent",
