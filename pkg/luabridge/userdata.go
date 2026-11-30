@@ -594,6 +594,54 @@ func gameObjectMethods(b *LuaBridge) map[string]lua.LGFunction {
 			L.Push(lua.LNumber(count))
 			return 1
 		},
+		"CallHookTree": func(L *lua.LState) int {
+			obj := checkGameObject(L, 1)
+			hookName := L.CheckString(2)
+			filter, err := parseHookTreeFilter(L, 3)
+			if err != nil {
+				L.ArgError(3, err.Error())
+				return 0
+			}
+			argCount := L.GetTop() - 3
+			if argCount < 0 {
+				argCount = 0
+			}
+			args := make([]lua.LValue, 0, argCount)
+			for i := 4; i <= L.GetTop(); i++ {
+				args = append(args, L.Get(i))
+			}
+			count, err := b.callHookTree(L, obj, hookName, filter, args)
+			if err != nil {
+				L.RaiseError("%s", err.Error())
+				return 0
+			}
+			L.Push(lua.LNumber(count))
+			return 1
+		},
+		"CallHookRecursive": func(L *lua.LState) int {
+			obj := checkGameObject(L, 1)
+			hookName := L.CheckString(2)
+			filter, err := parseHookTreeFilter(L, 3)
+			if err != nil {
+				L.ArgError(3, err.Error())
+				return 0
+			}
+			argCount := L.GetTop() - 3
+			if argCount < 0 {
+				argCount = 0
+			}
+			args := make([]lua.LValue, 0, argCount)
+			for i := 4; i <= L.GetTop(); i++ {
+				args = append(args, L.Get(i))
+			}
+			count, err := b.callHookTree(L, obj, hookName, filter, args)
+			if err != nil {
+				L.RaiseError("%s", err.Error())
+				return 0
+			}
+			L.Push(lua.LNumber(count))
+			return 1
+		},
 		"Help": func(L *lua.LState) int {
 			obj := checkGameObject(L, 1)
 			L.Push(lua.LString(FormatObjectHelp(obj)))

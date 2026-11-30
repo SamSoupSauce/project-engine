@@ -283,6 +283,22 @@ func (go_ *GameObject) ParentTranslate(delta Vector3) {
 	go_.translateSpawnedTree(delta)
 }
 
+// WalkTree visits this GameObject and every descendant in pre-order.
+// The callback must not hold engine locks or mutate the child slice directly.
+func (go_ *GameObject) WalkTree(visit func(*GameObject)) {
+	if go_ == nil || visit == nil {
+		return
+	}
+	visit(go_)
+	go_.mu.RLock()
+	children := make([]*GameObject, len(go_.Children))
+	copy(children, go_.Children)
+	go_.mu.RUnlock()
+	for _, child := range children {
+		child.WalkTree(visit)
+	}
+}
+
 func (go_ *GameObject) translateSpawnedTree(delta Vector3) {
 	if go_ == nil {
 		return

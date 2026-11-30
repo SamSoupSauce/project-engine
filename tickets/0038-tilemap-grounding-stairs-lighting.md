@@ -77,3 +77,9 @@ The Lua FPS controller is functional, but movement is decoupled from actual envi
 - Exposed through Lua `GameObject:ParentTranslate(x, y, z)` and `Transform:ParentTranslate(x, y, z)`, plus `obj:CallHook("ParentTranslate", ...)`; components implementing `ParentTranslateHook.OnParentTranslate(parent, position)` are notified.
 - Lua custom components/scripts can implement `ParentTranslate(parent, position)`; `LuaComponent`, `ScriptComponent`, and `ScriptContainerComponent` forward the hook with a Transform userdata and a `{x,y,z}` position table.
 - Covered by `TestParentTranslateMovesSpawnedTreeOnly`, `TestParentTranslateDispatchesComponentHook`, and `TestParentTranslateLuaMovesSpawnedTree`.
+
+### Recursive hook dispatch
+
+- Added Lua `GameObject:CallHookTree(hookName, [filter_components], ...)` (alias `CallHookRecursive`) and Go `GameObject.WalkTree`.
+- `CallHookTree` walks the receiver and all descendants in pre-order. A `nil` filter dispatches on every node; otherwise only nodes with at least one component from the supplied list receive the hook.
+- Filters accept component-name strings, `ComponentClass` userdata, type tokens, and component instances; the return value is the number of hook handlers invoked.

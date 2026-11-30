@@ -114,6 +114,7 @@ var builtinSubsystemDocs = map[string]DocsSubsystemItem{
 			"Update(sender, hookName, argsTable): generic observer dispatched before every hook except Tick.",
 			"obj:AddScript(path, [config]) attaches an independent script instance; its optional Init(self, entity, config) runs immediately.",
 			"CallHook dispatches fn(self, entity, ...) to every AddScript instance plus registered LuaComponent listeners.",
+			"CallHookTree(hookName, [filter_components], ...) recursively visits the GameObject subtree (including the receiver). nil filter calls every node; a component list such as {Transform} or {LampBreak, RigidBody} only invokes nodes having at least one listed component.",
 		},
 	},
 	"theme": {
