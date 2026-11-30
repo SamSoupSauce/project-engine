@@ -185,3 +185,32 @@ func TestImGuiContextMenuHeadlessRenderAndRadialLayout(t *testing.T) {
 	overlay.DrawDebugWindows()
 	overlay.Render()
 }
+
+func TestControllerHoverTargetPartOutlinesOnlyHitChild(t *testing.T) {
+	scene := engine.NewBaseScene("part_hover_test")
+	root := engine.NewGameObject("table", "Table")
+	rootRend := engine.NewRenderable("table_mesh", "wood")
+	root.AddComponent(rootRend)
+	child := engine.NewGameObject("drawer_top_1", "Top Drawer")
+	childRend := engine.NewRenderable("drawer_mesh", "wood")
+	child.AddComponent(childRend)
+	root.AddChild(child)
+	ic := spatial.NewInteractiveComponent("Table", false)
+	root.AddComponent(ic)
+	scene.AddObject(root)
+
+	ctrl := NewController(nil, scene)
+	ctrl.setHoverTarget(root, ic, child)
+	if !childRend.IsOutlined() {
+		t.Fatal("expected hit child drawer to be outlined")
+	}
+	if rootRend.IsOutlined() {
+		t.Fatal("expected containing table root to remain unoutlined")
+	}
+
+	// A frame with no ray hit clears the child outline too.
+	ctrl.Update(CameraPose{}, 0.016)
+	if childRend.IsOutlined() {
+		t.Fatal("expected child outline cleared when hover is lost")
+	}
+}

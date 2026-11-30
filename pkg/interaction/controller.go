@@ -41,8 +41,11 @@ type InteractionResult struct {
 
 // InteractionState holds the current hover, grab, press-timer, and radial/context menu state.
 type InteractionState struct {
-	HoveredEntity       *engine.GameObject
-	HoveredComp         *spatial.InteractiveComponent
+	HoveredEntity *engine.GameObject
+	HoveredComp   *spatial.InteractiveComponent
+	// HoveredPart is the exact collider/renderable child hit by the reticle
+	// (e.g. Top Drawer vs Bottom Drawer). Nil means the interactive owner itself.
+	HoveredPart         *engine.GameObject
 	ActiveHeldProp      *engine.GameObject
 	ActiveHeldBody      *spatial.RigidBody
 	CarryHands          int     // 1 for normal/light props, 2 for heavy props
@@ -120,12 +123,12 @@ func (c *Controller) Update(cam CameraPose, dt float32) InteractionResult {
 		}
 	}
 
-	target, comp := spatial.ResolveInteractiveFromHit(c.World, c.Scene, hit)
+	target, comp, part := spatial.ResolveInteractiveHitTargets(c.World, c.Scene, hit)
 	if comp == nil {
 		target = nil
+		part = nil
 	}
-
-	c.setHoverTarget(target, comp)
+	c.setHoverTarget(target, comp, part)
 
 	var res InteractionResult
 	if c.State.PressActive && !c.State.IsMenuOpen {
@@ -162,36 +165,45 @@ func (c *Controller) SetHoverTargetDirectly(target *engine.GameObject) {
 	if comp == nil {
 		target = nil
 	}
-	c.setHoverTarget(target, comp)
+	c.setHoverTarget(target, comp, target)
 }
 
-func (c *Controller) setHoverTarget(target *engine.GameObject, comp *spatial.InteractiveComponent) {
+func (c *Controller) setHoverTarget(target *engine.GameObject, comp *spatial.InteractiveComponent, part *engine.GameObject) {
 	// While carrying a prop, do not highlight arbitrary background geometry or drop hold prompts.
 	if c.State.ActiveHeldProp != nil {
 		if c.State.HoveredComp != nil && c.State.HoveredEntity != c.State.ActiveHeldProp {
-			c.State.HoveredComp.SetHovered(false)
-			c.State.HoveredComp = nil
-			c.State.HoveredEntity = nil
+			c.clearHovered()
 		}
 		return
 	}
 
-	if c.State.HoveredEntity == target && c.State.HoveredComp == comp {
+	if c.State.HoveredEntity == target && c.State.HoveredComp == comp && c.State.HoveredPart == part {
 		return
 	}
 
-	if c.State.HoveredComp != nil {
-		c.State.HoveredComp.SetHovered(false)
-	}
+	c.clearHovered()
 	c.State.HoveredEntity = target
 	c.State.HoveredComp = comp
+	c.State.HoveredPart = part
 	if comp != nil {
-		comp.SetHovered(true)
+		comp.SetHoveredTarget(part, true)
 	}
 
 	if c.State.IsMenuOpen && c.DismissMenuOnHoverLoss && target != c.State.MenuTarget {
 		c.CloseMenu()
 	}
+}
+
+// clearHovered removes the outline from the exact part/object currently lit and
+// resets the hover state. Keeping the part separate from the interactive owner
+// is what lets a side table highlight only the drawer under the reticle.
+func (c *Controller) clearHovered() {
+	if c.State.HoveredComp != nil {
+		c.State.HoveredComp.SetHoveredTarget(c.State.HoveredPart, false)
+	}
+	c.State.HoveredEntity = nil
+	c.State.HoveredComp = nil
+	c.State.HoveredPart = nil
 }
 
 // OnInteractPressed starts tracking hold duration for tap vs. long-press interaction.
@@ -339,7 +351,7 @@ func (c *Controller) GrabEntity(target *engine.GameObject, cam CameraPose) error
 	}
 
 	comp.Held = true
-	comp.SetHovered(false)
+	comp.SetHoveredTarget(c.State.HoveredPart, false)
 	c.State.ActiveHeldProp = target
 	c.State.ActiveHeldBody = rb
 	c.State.CarryHands = 1
@@ -469,6 +481,9 @@ func (c *Controller) executeOption(target *engine.GameObject, opt spatial.Intera
 		}, err
 	}
 
+	if opt.HitPart == nil {
+		opt.HitPart = c.State.HoveredPart
+	}
 	if c.OnLuaVerb != nil && (opt.LuaHook != "" || opt.Verb != spatial.VerbNone) {
 		if err := c.OnLuaVerb(target, opt); err != nil {
 			return InteractionResult{Target: target, Option: opt}, err

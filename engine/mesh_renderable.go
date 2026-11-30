@@ -106,10 +106,11 @@ void main() {
     vec3 V = normalize(uCameraPos - vWorldPos);
     vec3 lit = base * max(uAmbient, 0.0);
     lit += base * max(uEmissive, 0.0);
-    // Hover highlight: a soft emissive rim that reads as a glowing outline
-    // around the interactive object's silhouette.
-    float rim = pow(1.0 - abs(dot(N, V)), 0.8);
-    lit += uOutlineColor * (uOutlineMode * (rim * 6.0 + 0.05));
+    // Hover highlight: only the grazing silhouette gets the emissive tint, so
+    // the interior of the looked-at part stays untouched. This reads as an
+    // outline over the edges rather than a tint over the whole object.
+    float rim = 1.0 - smoothstep(0.02, 0.35, abs(dot(N, V)));
+    lit += uOutlineColor * (uOutlineMode * rim * 8.0);
 
     for (int i = 0; i < MAX_POINT_LIGHTS; i++) {
         if (i >= uPointCount) { break; }

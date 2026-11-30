@@ -29,6 +29,9 @@ type InteractionOption struct {
 	Label   string
 	LuaHook string // Optional Lua global/hook function name (e.g. "on_open_cabinet")
 	IsHold  bool   // True for secondary verbs presented in the hold context menu
+	// HitPart is the concrete child object under the reticle for the current
+	// hover, when it differs from the interactive owner (e.g. top/bottom drawer).
+	HitPart *engine.GameObject
 }
 
 // InteractiveComponent marks a GameObject as raycast-interactable with highlight tint,
@@ -47,6 +50,9 @@ type InteractiveComponent struct {
 	Hovered bool
 	Held    bool
 	Body    *RigidBody
+
+	// outlineTarget is the specific object currently carrying the hover outline.
+	outlineTarget *engine.GameObject
 }
 
 // NewInteractiveComponent creates an enabled InteractiveComponent with default highlight styling.
@@ -160,13 +166,25 @@ func (ic *InteractiveComponent) ClearContextVerbs() {
 	ic.ContextVerbs = ic.ContextVerbs[:0]
 }
 
-// SetHovered toggles hover state and synchronizes FlagOutline + tint onto attached Renderables.
+// SetHovered toggles the owner's outline. Prefer SetHoveredTarget when a
+// raycast hit a specific child (drawer/door), so only that child lights up.
 func (ic *InteractiveComponent) SetHovered(hovered bool) {
+	ic.SetHoveredTarget(nil, hovered)
+}
+
+// SetHoveredTarget applies or clears the outline on one concrete object. A nil
+// target means the interactive owner itself. The previous target is always
+// cleared first so moving the reticle between sibling drawers never leaves the
+// previous drawer lit.
+func (ic *InteractiveComponent) SetHoveredTarget(target *engine.GameObject, hovered bool) {
 	if ic == nil {
 		return
 	}
 	if !ic.Enabled {
 		hovered = false
+	}
+	if target == nil {
+		target = ic.Owner
 	}
 	ic.Hovered = hovered
 	if ic.Owner == nil {
@@ -192,10 +210,18 @@ func (ic *InteractiveComponent) SetHovered(hovered bool) {
 		width = engine.DefaultOutlineGain
 	}
 
-	applyOutlineToObject(ic.Owner, hovered, tint, width)
-	for _, child := range ic.Owner.Children {
-		applyOutlineToSubtree(child, hovered, tint, width)
+	// Clear whatever was highlighted before this hover target.
+	if ic.outlineTarget != nil {
+		applyOutlineToObject(ic.outlineTarget, false, tint, width)
+		ic.outlineTarget = nil
 	}
+	if !hovered {
+		// Also clear a direct SetHovered(false) on a target that was not tracked.
+		applyOutlineToObject(target, false, tint, width)
+		return
+	}
+	ic.outlineTarget = target
+	applyOutlineToObject(target, true, tint, width)
 }
 
 func floatToColorByte(v float32) uint8 {
@@ -233,16 +259,6 @@ func applyOutlineToObject(obj *engine.GameObject, hovered bool, tint engine.Colo
 	return applied
 }
 
-func applyOutlineToSubtree(obj *engine.GameObject, hovered bool, tint engine.Color, width float32) {
-	if obj == nil {
-		return
-	}
-	applyOutlineToObject(obj, hovered, tint, width)
-	for _, child := range obj.Children {
-		applyOutlineToSubtree(child, hovered, tint, width)
-	}
-}
-
 // FindInteractiveComponent returns the InteractiveComponent attached to obj, or nil.
 func FindInteractiveComponent(obj *engine.GameObject) *InteractiveComponent {
 	if obj == nil {
@@ -255,10 +271,63 @@ func FindInteractiveComponent(obj *engine.GameObject) *InteractiveComponent {
 	return nil
 }
 
+// pickMeshChildAtPoint returns the nearest direct mesh child whose expanded
+// world AABB contains point. It is used when the physics hit landed on a coarse
+// parent collider rather than the drawer/door body itself.
+func pickMeshChildAtPoint(parent *engine.GameObject, point engine.Vector3) *engine.GameObject {
+	if parent == nil {
+		return nil
+	}
+	var best *engine.GameObject
+	bestDist := float32(1e30)
+	for _, child := range parent.Children {
+		if child == nil || !child.Active || child.GetMeshComponent() == nil {
+			continue
+		}
+		bb := engine.EstimateGameObjectWorldBounds(child)
+		// Distance from the hit point to the child's world AABB. The coarse
+		// parent body's front face can sit in front of the real drawer mesh, so
+		// use proximity rather than requiring containment.
+		dx := float32(0)
+		if point.X < bb.Min.X {
+			dx = bb.Min.X - point.X
+		} else if point.X > bb.Max.X {
+			dx = point.X - bb.Max.X
+		}
+		dy := float32(0)
+		if point.Y < bb.Min.Y {
+			dy = bb.Min.Y - point.Y
+		} else if point.Y > bb.Max.Y {
+			dy = point.Y - bb.Max.Y
+		}
+		dz := float32(0)
+		if point.Z < bb.Min.Z {
+			dz = bb.Min.Z - point.Z
+		} else if point.Z > bb.Max.Z {
+			dz = point.Z - bb.Max.Z
+		}
+		d2 := dx*dx + dy*dy + dz*dz
+		if d2 < bestDist {
+			bestDist = d2
+			best = child
+		}
+	}
+	return best
+}
+
 // ResolveInteractiveFromHit resolves the hit GameObject and its InteractiveComponent from a PhysicsWorld raycast hit.
 func ResolveInteractiveFromHit(world *PhysicsWorld, scene engine.Scene, hit engine.RaycastHit) (*engine.GameObject, *InteractiveComponent) {
+	owner, ic, _ := ResolveInteractiveHitTargets(world, scene, hit)
+	return owner, ic
+}
+
+// ResolveInteractiveHitTargets resolves three things: the GameObject that owns
+// the InteractiveComponent, that component, and the concrete object actually
+// hit by the ray. The last value is what should receive the hover outline for
+// multi-part props such as a side table with separate top/bottom drawers.
+func ResolveInteractiveHitTargets(world *PhysicsWorld, scene engine.Scene, hit engine.RaycastHit) (*engine.GameObject, *InteractiveComponent, *engine.GameObject) {
 	if !hit.Hit {
-		return nil, nil
+		return nil, nil, nil
 	}
 
 	var obj *engine.GameObject
@@ -287,17 +356,27 @@ func ResolveInteractiveFromHit(world *PhysicsWorld, scene engine.Scene, hit engi
 		}
 	}
 	if obj == nil {
-		return nil, nil
+		return nil, nil, nil
+	}
+	hitObj := obj
+	// Some prefabs use one coarse body on the interactive root while the actual
+	// actionable pieces are mesh children (drawers/doors). When the ray hit the
+	// root body, select the child whose world bounds contain the hit point so the
+	// hover outline and interaction hook target that piece, not the whole prop.
+	if hitObj.Parent == nil || hitObj.GetMeshComponent() != nil {
+		if child := pickMeshChildAtPoint(hitObj, hit.Point); child != nil {
+			hitObj = child
+		}
 	}
 
 	// Walk up parent chain in case a collider is mounted on a child node of an interactive prefab.
 	for cur := obj; cur != nil; cur = cur.Parent {
 		if ic := FindInteractiveComponent(cur); ic != nil {
 			if ic.Enabled {
-				return cur, ic
+				return cur, ic, hitObj
 			}
-			return cur, nil
+			return cur, nil, hitObj
 		}
 	}
-	return obj, nil
+	return obj, nil, hitObj
 }

@@ -3,10 +3,10 @@ package luabridge
 import (
 	"fmt"
 
-	lua "github.com/yuin/gopher-lua"
 	"github.com/SamSoupSauce/project-engine/engine"
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
 	"github.com/SamSoupSauce/project-engine/pkg/interaction"
+	lua "github.com/yuin/gopher-lua"
 )
 
 const luaInteractiveTypeName = "InteractiveComponent"
@@ -134,11 +134,23 @@ func (b *LuaBridge) NewInteractionDispatcher() interaction.LuaVerbDispatcher {
 		pushGameObject(b.L, target)
 		ud := b.L.Get(-1)
 		b.L.Pop(1)
+		// The third argument is the concrete hit part id (top/bottom drawer)
+		// when one exists; otherwise preserve the historical verb id argument.
+		var partArg lua.LValue = lua.LNumber(option.Verb)
+		if option.HitPart != nil {
+			id := option.HitPart.ID
+			if id == "" {
+				id = option.HitPart.Name
+			}
+			if id != "" {
+				partArg = lua.LString(id)
+			}
+		}
 		return b.L.CallByParam(lua.P{
 			Fn:      fn,
 			NRet:    0,
 			Protect: true,
-		}, ud, lua.LString(option.Label), lua.LNumber(option.Verb))
+		}, ud, lua.LString(option.Label), partArg)
 	}
 }
 

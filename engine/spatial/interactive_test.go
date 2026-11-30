@@ -131,3 +131,28 @@ func TestInteractiveHoverOutlinesMeshRenderable(t *testing.T) {
 		t.Fatal("expected MeshRenderable outline cleared when hover ends")
 	}
 }
+
+func TestInteractiveHoverTargetsOnlyTheHitChild(t *testing.T) {
+	root := engine.NewGameObject("side_table", "Side Table")
+	rootRend := engine.NewRenderable("table_mesh", "wood")
+	root.AddComponent(rootRend)
+	child := engine.NewGameObject("drawer_top", "Top Drawer")
+	childRend := engine.NewRenderable("drawer_mesh", "wood")
+	child.AddComponent(childRend)
+	root.AddChild(child)
+	ic := NewInteractiveComponent("Side Table", false)
+	root.AddComponent(ic)
+
+	ic.SetHoveredTarget(child, true)
+	if !childRend.IsOutlined() {
+		t.Fatal("expected the hit drawer to be outlined")
+	}
+	if rootRend.IsOutlined() {
+		t.Fatal("expected the containing table to stay unoutlined")
+	}
+
+	ic.SetHovered(false)
+	if childRend.IsOutlined() {
+		t.Fatal("expected the hit drawer outline to clear")
+	}
+}
