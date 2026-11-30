@@ -62,3 +62,46 @@ func TestLampShowcaseGroundsFloorLampVariesShadesAndHidesBulbs(t *testing.T) {
 		}
 	}
 }
+
+func TestLampShadeAssetsAreHollowShellsWithCorrectNormals(t *testing.T) {
+	names := []string{
+		"lamp_shade_linen_small",
+		"lamp_shade_linen_wide",
+		"lamp_shade_metal_industrial",
+		"lamp_shade_cone_black",
+		"lamp_shade_drum_cream",
+		"lamp_shade_globe_frosted",
+	}
+	for _, name := range names {
+		asset, err := engine.LoadGLTFAsset(filepath.Join("..", "..", "assets", "models", "props", name+".gltf"))
+		if err != nil {
+			t.Fatalf("%s: load: %v", name, err)
+		}
+		if asset.TriangleCount() < 128 {
+			t.Fatalf("%s: only %d triangles; shade should be a hollow shell, not one open sheet", name, asset.TriangleCount())
+		}
+		outer, inner := 0, 0
+		for _, mesh := range asset.Meshes {
+			for _, prim := range mesh.Primitives {
+				if len(prim.Normals) != len(prim.Positions) {
+					t.Fatalf("%s: position/normal count mismatch: %d/%d", name, len(prim.Positions), len(prim.Normals))
+				}
+				for i, n := range prim.Normals {
+					if math.Abs(float64(n.X*n.X+n.Y*n.Y+n.Z*n.Z-1)) > 0.01 {
+						t.Fatalf("%s: normal %d is not unit length: %+v", name, i, n)
+					}
+					p := prim.Positions[i]
+					radial := n.X*p.X + n.Z*p.Z
+					if radial > 0.01 {
+						outer++
+					} else if radial < -0.01 {
+						inner++
+					}
+				}
+			}
+		}
+		if outer == 0 || inner == 0 {
+			t.Fatalf("%s: expected outward (%d) and inward (%d) shell normals", name, outer, inner)
+		}
+	}
+}

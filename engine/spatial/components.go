@@ -362,7 +362,17 @@ func (rb *RigidBody) GetPosition() engine.Vector3 {
 func (rb *RigidBody) SetPosition(pos engine.Vector3) {
 	rb.initialPos = pos
 	if rb.Owner != nil {
-		rb.Owner.EnsureTransform().SetPosition(pos)
+		tc := rb.Owner.EnsureTransform()
+		if rb.Owner.Parent != nil {
+			local := engine.WorldToLocalTransform(rb.Owner.Parent.GetWorldTransform(), engine.Transform{
+				Position: pos,
+				Rotation: tc.GetRotation(),
+				Scale:    tc.GetScale(),
+			})
+			tc.SetPosition(local.Position)
+		} else {
+			tc.SetPosition(pos)
+		}
 	}
 	if rb.World == nil || rb.BodyID == InvalidBodyID {
 		return
@@ -404,7 +414,17 @@ func (rb *RigidBody) GetRotation() engine.Vector3 {
 func (rb *RigidBody) SetRotation(rot engine.Vector3) {
 	rb.initialRot = rot
 	if rb.Owner != nil {
-		rb.Owner.EnsureTransform().SetRotation(rot)
+		tc := rb.Owner.EnsureTransform()
+		if rb.Owner.Parent != nil {
+			local := engine.WorldToLocalTransform(rb.Owner.Parent.GetWorldTransform(), engine.Transform{
+				Position: rb.Owner.GetWorldTransform().Position,
+				Rotation: rot,
+				Scale:    tc.GetScale(),
+			})
+			tc.SetRotation(local.Rotation)
+		} else {
+			tc.SetRotation(rot)
+		}
 	}
 	if rb.World == nil || rb.BodyID == InvalidBodyID {
 		return

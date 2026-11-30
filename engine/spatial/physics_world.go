@@ -556,7 +556,18 @@ func (w *PhysicsWorld) syncTransformsLocked() {
 	}
 	for _, c := range w.characters {
 		if c.character != nil && c.Owner != nil {
-			c.Owner.EnsureTransform().SetPosition(c.getPositionNative())
+			pos := c.getPositionNative()
+			tc := c.Owner.EnsureTransform()
+			if c.Owner.Parent != nil {
+				local := engine.WorldToLocalTransform(c.Owner.Parent.GetWorldTransform(), engine.Transform{
+					Position: pos,
+					Rotation: tc.GetRotation(),
+					Scale:    tc.GetScale(),
+				})
+				tc.SetPosition(local.Position)
+			} else {
+				tc.SetPosition(pos)
+			}
 		}
 	}
 }
@@ -582,26 +593,16 @@ func syncBodyToGameObject(iface *C.JPH_BodyInterface, bodyID uint32, go_ *engine
 		return
 	}
 	parent := go_.Parent.GetWorldTransform()
-	sx, sy, sz := parent.Scale.X, parent.Scale.Y, parent.Scale.Z
-	if sx == 0 {
-		sx = 1
-	}
-	if sy == 0 {
-		sy = 1
-	}
-	if sz == 0 {
-		sz = 1
-	}
-	tc.SetPosition(engine.NewVector3(
-		(worldPos.X-parent.Position.X)/sx,
-		(worldPos.Y-parent.Position.Y)/sy,
-		(worldPos.Z-parent.Position.Z)/sz,
-	))
-	tc.SetRotation(engine.NewVector3(
-		worldRot.X-parent.Rotation.X,
-		worldRot.Y-parent.Rotation.Y,
-		worldRot.Z-parent.Rotation.Z,
-	))
+	// Physics reports world transforms. Convert the pose back through the full
+	// parent hierarchy (rotation, scale, translation) so the child Transform
+	// remains a local offset rather than accidentally storing world coordinates.
+	local := engine.WorldToLocalTransform(parent, engine.Transform{
+		Position: worldPos,
+		Rotation: worldRot,
+		Scale:    tc.GetScale(),
+	})
+	tc.SetPosition(local.Position)
+	tc.SetRotation(local.Rotation)
 }
 
 func eulerDegToJoltQuat(deg engine.Vector3) C.JPH_Quat {

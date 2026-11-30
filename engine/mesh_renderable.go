@@ -449,9 +449,10 @@ func (m *MeshRenderable) DrawWithLights(viewProj [16]float32, lights []LightData
 			state = api
 			state.SetAlphaBlending(true)
 			state.SetDepthWrite(false)
-			// Keep the visible translucent face deterministic; drawing both faces
-			// through alpha blending double-counts the shade and washes out the bulb.
-			state.SetTwoSided(m.DoubleSided && m.Transmission <= 0)
+			// A thin-walled shade has a visible outer surface and a visible
+			// interior. Render both sides so the inner wall can catch the bulb's
+			// glow instead of reading as a black hole through the translucent shell.
+			state.SetTwoSided(m.DoubleSided)
 		}
 	}
 	m.GL.BindVertexArray(m.vao)

@@ -16,6 +16,13 @@ import struct
 ROOT = pathlib.Path(__file__).resolve().parents[1] / "assets" / "models" / "props"
 
 
+def _normalize(v):
+    length = math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+    if length < 1e-9:
+        return (0.0, 1.0, 0.0)
+    return (v[0] / length, v[1] / length, v[2] / length)
+
+
 class MeshBuilder:
     def __init__(self) -> None:
         self.positions: list[tuple[float, float, float]] = []
@@ -103,8 +110,77 @@ class MeshBuilder:
             self.disc(cx, cz, y_bottom, r_bottom, segments, (0, -1, 0))
             self.disc(cx, cz, y_top, r_top, segments, (0, 1, 0))
 
-    def sphere(self, center, radius, rings=16, segments=24):
+    def face(self, a, b, c, d, normal):
+        """Add a quad and make its winding agree with the supplied normal."""
+        self.face_vn(a, b, c, d, normal, normal, normal, normal)
+
+    def face_vn(self, a, b, c, d, na, nb, nc, nd):
+        """Add a quad with per-corner normals, correcting its winding."""
+        ia = self._add_vertex(a, na)
+        ib = self._add_vertex(b, nb)
+        ic = self._add_vertex(c, nc)
+        id_ = self._add_vertex(d, nd)
+        ux, uy, uz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
+        vx, vy, vz = c[0] - a[0], c[1] - a[1], c[2] - a[2]
+        nx = uy * vz - uz * vy
+        ny = uz * vx - ux * vz
+        nz = ux * vy - uy * vx
+        avg = (na[0] + nb[0] + nc[0] + nd[0], na[1] + nb[1] + nc[1] + nd[1], na[2] + nb[2] + nc[2] + nd[2])
+        if nx * avg[0] + ny * avg[1] + nz * avg[2] < 0:
+            self.indices += [ia, id_, ic, ia, ic, ib]
+        else:
+            self.indices += [ia, ib, ic, ia, ic, id_]
+
+    def shell_frustum(self, cx, cz, y_top, y_bottom, r_top, r_bottom, thickness=0.012, segments=32):
+        """A hollow, thin-walled frustum with outer and inner surfaces and rims.
+
+        Lampshades are not single sheets: they have a visible exterior, a
+        visible interior, a wall thickness, and top/bottom rim surfaces. The
+        two layers are generated separately so their normals point out of the
+        material on both sides.
+        """
+        thickness = min(max(thickness, 0.001), max(r_top, r_bottom) * 0.45)
+        inner_top = max(0.001, r_top - thickness)
+        inner_bottom = max(0.001, r_bottom - thickness)
+        dy = y_top - y_bottom
+        if abs(dy) < 1e-6:
+            dy = 1e-6
+        slope = (r_bottom - r_top) / dy
+        for i in range(segments):
+            a0 = 2 * math.pi * i / segments
+            a1 = 2 * math.pi * (i + 1) / segments
+            c0, s0 = math.cos(a0), math.sin(a0)
+            c1, s1 = math.cos(a1), math.sin(a1)
+            # Outer normals point away from the surface; inner normals point
+            # back into the cavity.
+            no0 = _normalize((c0, slope, s0))
+            no1 = _normalize((c1, slope, s1))
+            ni0 = (-no0[0], -no0[1], -no0[2])
+            ni1 = (-no1[0], -no1[1], -no1[2])
+            ob0 = (cx + c0 * r_bottom, y_bottom, cz + s0 * r_bottom)
+            ob1 = (cx + c1 * r_bottom, y_bottom, cz + s1 * r_bottom)
+            ot0 = (cx + c0 * r_top, y_top, cz + s0 * r_top)
+            ot1 = (cx + c1 * r_top, y_top, cz + s1 * r_top)
+            ib0 = (cx + c0 * inner_bottom, y_bottom, cz + s0 * inner_bottom)
+            ib1 = (cx + c1 * inner_bottom, y_bottom, cz + s1 * inner_bottom)
+            it0 = (cx + c0 * inner_top, y_top, cz + s0 * inner_top)
+            it1 = (cx + c1 * inner_top, y_top, cz + s1 * inner_top)
+            self.face_vn(ob0, ot0, ot1, ob1, no0, no0, no1, no1)
+            # The inner wall shares endpoint normals with the outer wall but
+            # faces the opposite direction.
+            self.face_vn(ib0, ib1, it1, it0, ni0, ni1, ni1, ni0)
+            self.face(ot0, ot1, it1, it0, (0, 1, 0))
+            self.face(ob0, ib0, ib1, ob1, (0, -1, 0))
+
+    def shell_sphere(self, center, radius, thickness=0.012, rings=16, segments=24):
+        """A hollow spherical shell with outward and inward surface normals."""
+        thickness = min(max(thickness, 0.001), radius * 0.45)
+        self.sphere(center, radius, rings=rings, segments=segments, inward=False)
+        self.sphere(center, radius - thickness, rings=rings, segments=segments, inward=True)
+
+    def sphere(self, center, radius, rings=16, segments=24, inward=False):
         cx, cy, cz = center
+        normal_sign = -1.0 if inward else 1.0
         verts = []
         for r in range(rings + 1):
             phi = math.pi * r / rings
@@ -112,8 +188,8 @@ class MeshBuilder:
             rr = math.sin(phi)
             for s in range(segments + 1):
                 theta = 2 * math.pi * s / segments
-                n = (rr * math.cos(theta), y, rr * math.sin(theta))
-                verts.append(self._add_vertex((cx + n[0] * radius, cy + n[1] * radius, cz + n[2] * radius), n))
+                n = (normal_sign * rr * math.cos(theta), normal_sign * y, normal_sign * rr * math.sin(theta))
+                verts.append(self._add_vertex((cx + rr * math.cos(theta) * radius, cy + y * radius, cz + rr * math.sin(theta) * radius), n))
         stride = segments + 1
         for r in range(rings):
             for s in range(segments):
@@ -121,7 +197,10 @@ class MeshBuilder:
                 b = verts[r * stride + s + 1]
                 c = verts[(r + 1) * stride + s + 1]
                 d = verts[(r + 1) * stride + s]
-                self.indices += [a, b, c, a, c, d]
+                if inward:
+                    self.indices += [a, d, c, a, c, b]
+                else:
+                    self.indices += [a, b, c, a, c, d]
 
 
 def write_gltf(name: str, mesh: MeshBuilder, color, material_name: str):
@@ -186,40 +265,40 @@ def body_pendant():
 
 def shade_small():
     m = MeshBuilder()
-    m.frustum(0, 0, 0.0, -0.22, 0.10, 0.16, 32, caps=False)
+    m.shell_frustum(0, 0, 0.0, -0.22, 0.10, 0.16, 0.014, 32)
     write_gltf("lamp_shade_linen_small", m, (0.88, 0.81, 0.66), "cloth")
 
 
 def shade_wide():
     m = MeshBuilder()
-    m.frustum(0, 0, 0.0, -0.28, 0.12, 0.24, 32, caps=False)
+    m.shell_frustum(0, 0, 0.0, -0.28, 0.12, 0.24, 0.016, 32)
     write_gltf("lamp_shade_linen_wide", m, (0.94, 0.88, 0.76), "cloth")
 
 
 def shade_industrial():
     m = MeshBuilder()
-    m.frustum(0, 0, 0.0, -0.18, 0.08, 0.15, 32, caps=False)
+    m.shell_frustum(0, 0, 0.0, -0.18, 0.08, 0.15, 0.012, 32)
     m.cylinder(0, 0, -0.19, -0.18, 0.15, 32)
     write_gltf("lamp_shade_metal_industrial", m, (0.32, 0.35, 0.38), "metal_steel")
 
 
 def shade_cone():
     m = MeshBuilder()
-    m.frustum(0, 0, 0.0, -0.25, 0.07, 0.19, 32, caps=False)
+    m.shell_frustum(0, 0, 0.0, -0.25, 0.07, 0.19, 0.014, 32)
     m.cylinder(0, 0, -0.26, -0.25, 0.19, 32)
     write_gltf("lamp_shade_cone_black", m, (0.09, 0.10, 0.12), "metal_steel")
 
 
 def shade_drum():
     m = MeshBuilder()
-    m.frustum(0, 0, 0.0, -0.24, 0.20, 0.24, 32, caps=False)
+    m.shell_frustum(0, 0, 0.0, -0.24, 0.20, 0.24, 0.016, 32)
     m.cylinder(0, 0, -0.25, -0.24, 0.24, 32)
     write_gltf("lamp_shade_drum_cream", m, (0.96, 0.86, 0.64), "cloth")
 
 
 def shade_globe():
     m = MeshBuilder()
-    m.sphere((0, -0.17, 0), 0.18, rings=16, segments=24)
+    m.shell_sphere((0, -0.17, 0), 0.18, 0.012, rings=16, segments=24)
     m.cylinder(0, 0, -0.02, 0.0, 0.055, 20)
     write_gltf("lamp_shade_globe_frosted", m, (0.88, 0.94, 1.0), "glass")
 

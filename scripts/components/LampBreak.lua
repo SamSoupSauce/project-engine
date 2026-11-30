@@ -23,6 +23,25 @@ local function world_table(obj)
     return wt
 end
 
+-- Turn off every light in a lamp subtree, including lights that are not on
+-- the bulb itself. A detached top must never leave the room lit.
+local function deactivate_lights(obj)
+    if obj == nil then return end
+    local light = obj:GetComponent("PointLight")
+    if light ~= nil then
+        light:SetIntensity(0)
+        light:SetEnabled(false)
+    end
+    local spot = obj:GetComponent("SpotLight")
+    if spot ~= nil then
+        spot:SetIntensity(0)
+        spot:SetEnabled(false)
+    end
+    for _, child in ipairs(obj:GetChildren()) do
+        deactivate_lights(child)
+    end
+end
+
 -- BulbBreak: a detached bulb waits for its first surface impact, then turns into glass.
 BulbBreak = Component("BulbBreak", {
     floor_y = 0.0,
@@ -178,18 +197,9 @@ function LampBreak:BreakTop()
     local shade_world = world_table(shade)
     local bulb_world = world_table(bulb)
 
-    -- Kill the light before the bulb becomes a loose prop.
-    if bulb ~= nil then
-        local light = bulb:GetComponent("PointLight")
-        if light ~= nil then
-            light:SetIntensity(0)
-            light:SetEnabled(false)
-        end
-        local mat = bulb:GetComponent("Material")
-        if mat ~= nil then
-            mat:SetEmissive(0)
-        end
-    end
+    -- Kill every light in the lamp subtree before the bulb becomes a loose
+    -- prop. This also covers lights that are not parented to the bulb mesh.
+    deactivate_lights(owner)
 
     -- Spawn the two halves with opposite lateral offsets and impulses.  The
     -- socket positions alone are nearly coincident, so without this the shade

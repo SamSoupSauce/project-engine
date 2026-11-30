@@ -19,7 +19,7 @@
       "name": "Material",
       "details": {
         "material_id": "cloth",
-        "alpha": 0.42,
+        "alpha": 0.5,
         "transmission": 0.55,
         "two_sided": true
       }

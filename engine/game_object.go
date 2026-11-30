@@ -245,13 +245,20 @@ type ParentTranslateHook interface {
 	OnParentTranslate(parent *TransformComponent, newPosition Vector3)
 }
 
-// NotifyParentTranslate informs direct children with a TransformComponent that
-// their parent moved. The hook receives the parent component and the parent's
-// new local position.
+// NotifyParentTranslate recursively informs descendants with a
+// TransformComponent that an ancestor moved. The filter is intentionally the
+// Transform component: objects without one do not receive the hook, but their
+// children are still visited so a transform-bearing descendant is not skipped.
+// The hook receives the originating parent component and its new local
+// position.
 func (go_ *GameObject) NotifyParentTranslate(parent *TransformComponent, newPosition Vector3) {
 	if go_ == nil || parent == nil {
 		return
 	}
+	go_.notifyParentTranslateRecursive(parent, newPosition)
+}
+
+func (go_ *GameObject) notifyParentTranslateRecursive(parent *TransformComponent, newPosition Vector3) {
 	go_.mu.RLock()
 	children := make([]*GameObject, len(go_.Children))
 	copy(children, go_.Children)
@@ -261,26 +268,34 @@ func (go_ *GameObject) NotifyParentTranslate(parent *TransformComponent, newPosi
 		if child == nil || !child.Active {
 			continue
 		}
-		if child.GetTransformComponent() == nil {
-			continue
-		}
-		child.mu.RLock()
-		components := make([]Component, len(child.Components))
-		copy(components, child.Components)
-		child.mu.RUnlock()
-		for _, component := range components {
-			if hook, ok := component.(ParentTranslateHook); ok {
-				hook.OnParentTranslate(parent, newPosition)
+		if child.GetTransformComponent() != nil {
+			child.mu.RLock()
+			components := make([]Component, len(child.Components))
+			copy(components, child.Components)
+			child.mu.RUnlock()
+			for _, component := range components {
+				if hook, ok := component.(ParentTranslateHook); ok {
+					hook.OnParentTranslate(parent, newPosition)
+				}
 			}
 		}
+		child.notifyParentTranslateRecursive(parent, newPosition)
 	}
 }
 
 // ParentTranslate translates the TransformComponent of this spawned GameObject
-// and every spawned descendant by delta. Unspawned nodes are intentionally
-// ignored so editor-only/prefab instances never move with runtime parents.
+// and every spawned descendant by delta, then dispatches the recursive
+// ParentTranslate hook to descendants with a Transform component. Unspawned
+// nodes are intentionally ignored so editor-only/prefab instances never move
+// with runtime parents.
 func (go_ *GameObject) ParentTranslate(delta Vector3) {
+	if go_ == nil {
+		return
+	}
 	go_.translateSpawnedTree(delta)
+	if tc := go_.GetTransformComponent(); tc != nil {
+		go_.NotifyParentTranslate(tc, tc.GetPosition())
+	}
 }
 
 // WalkTree visits this GameObject and every descendant in pre-order.
@@ -314,7 +329,7 @@ func (go_ *GameObject) translateSpawnedTree(delta Vector3) {
 	go_.mu.RUnlock()
 
 	if tc := go_.GetTransformComponent(); tc != nil {
-		tc.Translate(delta)
+		tc.translateLocal(delta)
 	}
 	for _, child := range children {
 		child.translateSpawnedTree(delta)

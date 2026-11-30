@@ -72,7 +72,7 @@ Now that `kitchen_sink` instantiates props procedurally from Lua (Ticket 0036), 
 ### Destructible lamp tops
 
 - Procedural lamp roots now receive a Lua `LampBreak` component with the catalog `shade_break_force` threshold.
-- A hard velocity change breaks the top off: the bulb `PointLight` is disabled and its emissive term is cleared, then the original shade/bulb children are removed.
+- A hard velocity change breaks the top off: every light in the lamp subtree is disabled and its emissive term is cleared, then the original shade/bulb children are removed.
 - The detached shade and bulb are spawned as separate scene-root props with their own dynamic `RigidBody` components; they are no longer children of the lamp body.
 - The detached bulb carries `BulbBreak`; on first surface impact it is replaced by lightweight physical `glass_fragment` props using the `glass` material.
 - Regression coverage: `TestLampBreakTopSeparatesShadeAndBulbAndTurnsBulbOff` verifies light-off state, separate props, and bulb-to-glass replacement.
@@ -96,3 +96,11 @@ Now that `kitchen_sink` instantiates props procedurally from Lua (Ticket 0036), 
 - The first-person FPS view now hides the entire procedural stick-figure model, including the previously visible viewmodel arms. The full rig is restored when `FPSController.first_person` is false (third-person toggle).
 - Visibility is applied during `StickFigure` initialization as well as each tick, so the player body cannot flash for one frame at spawn.
 - Regression coverage: `TestFirstPersonHidesEntirePlayerModel`.
+
+
+### True 3D prop shells
+
+- Regenerated all lamp shade assets as hollow shells instead of single open frustum sheets. `tools/gen_lamp_models.py` now emits an exterior wall, an interior wall, and annular top/bottom rim surfaces with a real wall thickness (`shell_frustum`), plus a hollow `shell_sphere` for the frosted globe.
+- Shell normals are calculated per surface: exterior normals point out of the material, interior normals point into the cavity, and rim normals point through the annular faces. Triangle winding is checked against each face normal while generating the mesh, so back-face lighting and two-sided transmission read correctly.
+- The transparent pass now keeps two-sided rendering enabled for thin-walled transmission shades, allowing the interior surface to catch the bulb falloff rather than appearing as a black hole through the outer shell.
+- Regression coverage: `TestLampShadeAssetsAreHollowShellsWithCorrectNormals` verifies every generated shade has rolled-in interior and exterior normals and sufficient shell geometry.

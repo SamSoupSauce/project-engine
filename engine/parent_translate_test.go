@@ -59,6 +59,7 @@ func TestParentTranslateDispatchesComponentHook(t *testing.T) {
 type parentTranslateCapture struct {
 	parent   *TransformComponent
 	position Vector3
+	count    int
 }
 
 func (p *parentTranslateCapture) Init(*GameObject) {}
@@ -67,4 +68,42 @@ func (p *parentTranslateCapture) Destroy()         {}
 func (p *parentTranslateCapture) OnParentTranslate(parent *TransformComponent, newPosition Vector3) {
 	p.parent = parent
 	p.position = newPosition
+	p.count++
+}
+
+func TestParentTranslateHookRecursesThroughTransformDescendants(t *testing.T) {
+	parent := NewGameObject("parent", "Parent")
+	parent.AddComponent(NewTransformComponentAt(NewVector3(1, 2, 3)))
+	child := NewGameObject("child", "Child")
+	child.AddComponent(NewTransformComponentAt(NewVector3(4, 5, 6)))
+	grandchild := NewGameObject("grandchild", "Grandchild")
+	grandchild.AddComponent(NewTransformComponentAt(NewVector3(7, 8, 9)))
+	parent.AddChild(child)
+	child.AddChild(grandchild)
+
+	hook := &parentTranslateCapture{}
+	grandchild.AddComponent(hook)
+
+	parent.GetTransformComponent().Translate(NewVector3(1, 0, 0))
+	if hook.count != 1 {
+		t.Fatalf("recursive ParentTranslate hook count = %d, want 1", hook.count)
+	}
+	if hook.parent != parent.GetTransformComponent() {
+		t.Fatal("recursive hook did not receive the originating parent transform")
+	}
+
+	// Objects without a Transform do not receive the hook, but traversal must
+	// continue so a transform-bearing descendant is still visited.
+	plain := NewGameObject("plain", "Plain")
+	plainHook := &parentTranslateCapture{}
+	plain.AddComponent(plainHook)
+	parent.AddChild(plain)
+	plain.AddChild(grandchild)
+	parent.GetTransformComponent().Translate(NewVector3(1, 0, 0))
+	if plainHook.count != 0 {
+		t.Fatalf("hook fired on object without Transform: %d", plainHook.count)
+	}
+	if hook.count != 2 {
+		t.Fatalf("transform descendant hook count = %d, want 2", hook.count)
+	}
 }

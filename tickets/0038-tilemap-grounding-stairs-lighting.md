@@ -73,7 +73,7 @@ The Lua FPS controller is functional, but movement is decoupled from actual envi
 
 - Added `GameObject.ParentTranslate(delta)` and `TransformComponent.ParentTranslate(delta)`.
 - The call cascades through every spawned Transform in the object tree; unspawned nodes are ignored so prefab/editor instances do not move with runtime parents.
-- `TransformComponent.Translate` now fires a `ParentTranslate(parent, newPosition)` hook on direct child GameObjects that have a Transform. The hook receives the parent Transform component and the parent's new local Vector3 position.
+- `TransformComponent.Translate` now fires a `ParentTranslate(parent, newPosition)` hook recursively on descendant GameObjects that have a Transform. The hook receives the originating parent Transform component and its new local Vector3 position; objects without a Transform are filtered out but traversal continues through them.
 - Exposed through Lua `GameObject:ParentTranslate(x, y, z)` and `Transform:ParentTranslate(x, y, z)`, plus `obj:CallHook("ParentTranslate", ...)`; components implementing `ParentTranslateHook.OnParentTranslate(parent, position)` are notified.
 - Lua custom components/scripts can implement `ParentTranslate(parent, position)`; `LuaComponent`, `ScriptComponent`, and `ScriptContainerComponent` forward the hook with a Transform userdata and a `{x,y,z}` position table.
 - Covered by `TestParentTranslateMovesSpawnedTreeOnly`, `TestParentTranslateDispatchesComponentHook`, and `TestParentTranslateLuaMovesSpawnedTree`.
@@ -88,3 +88,11 @@ The Lua FPS controller is functional, but movement is decoupled from actual envi
 
 - Raised the forward-pass ambient floor from `0.18` to `0.66`, the museum `SunLight` intensity from `0.72` to `2.0`, and the lamp point-light ranges/intensities so the corridor reads as a lit room rather than a black hallway.
 - The shade transmission lobe remains the source of the visible bulb halo; the hidden bulb mesh never contributes a hard silhouette.
+
+
+### Parent transform composition and recursive ParentTranslate
+
+- `CombineTransforms` now applies the parent's rotation and scale to the child's local position before adding the parent position, and composes parent/child rotations through quaternions. A child Transform is now a true local offset after the parent Transform instead of being added in world space.
+- Added `WorldToLocalTransform`, the inverse composition used by physics sync and `RigidBody.SetPosition`/`SetRotation`; parented bodies now keep local child Transforms while Jolt continues to report world-space poses.
+- `GameObject.ParentTranslate` moves the spawned subtree once without firing duplicate callbacks, then dispatches `ParentTranslate` recursively to descendants with a Transform component. Direct `Transform.Translate` uses the same recursive dispatch.
+- Regression coverage: `TestCombineTransformsAppliesParentRotationAndScale`, `TestWorldToLocalTransformRestoresChildOffset`, and `TestParentTranslateHookRecursesThroughTransformDescendants`.

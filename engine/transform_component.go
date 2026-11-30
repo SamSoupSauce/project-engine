@@ -57,14 +57,23 @@ func (t *TransformComponent) SetPosition(pos Vector3) {
 	t.Transform.Position = pos
 }
 
-// Translate shifts the 3D location by delta and notifies direct child
+// Translate shifts the 3D location by delta and notifies descendant
 // TransformComponents through the ParentTranslate hook.
 func (t *TransformComponent) Translate(delta Vector3) {
-	cur := t.GetPosition()
-	t.SetPosition(NewVector3(cur.X+delta.X, cur.Y+delta.Y, cur.Z+delta.Z))
+	t.translateLocal(delta)
 	if t.Owner != nil {
 		t.Owner.NotifyParentTranslate(t, t.GetPosition())
 	}
+}
+
+// translateLocal changes only this transform. It is used by the spawned-tree
+// cascade so every node is moved exactly once before hooks are dispatched.
+func (t *TransformComponent) translateLocal(delta Vector3) {
+	if t == nil {
+		return
+	}
+	cur := t.GetPosition()
+	t.SetPosition(NewVector3(cur.X+delta.X, cur.Y+delta.Y, cur.Z+delta.Z))
 }
 
 // ParentTranslate propagates a parent translation through the owning spawned
