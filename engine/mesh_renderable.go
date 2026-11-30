@@ -103,6 +103,10 @@ void main() {
     if (!gl_FrontFacing) {
         N = -N;
     }
+    if (uOutlineMode > 1.5) {
+        FragColor = vec4(uOutlineColor, 1.0);
+        return;
+    }
     vec3 V = normalize(uCameraPos - vWorldPos);
     vec3 lit = base * max(uAmbient, 0.0);
     lit += base * max(uEmissive, 0.0);
@@ -370,6 +374,11 @@ func (RealMeshGLAPI) CreateOutlineShaderProgram() (uint32, int32, int32, int32, 
 	expandLoc := gl.GetUniformLocation(prog, gl.Str("uOutlineExpand\x00"))
 	colorLoc := gl.GetUniformLocation(prog, gl.Str("uOutlineColor\x00"))
 	return prog, mvpLoc, expandLoc, colorLoc, nil
+}
+
+// SetLineWidth fattens wireframe outlines (clamped by the driver).
+func (RealMeshGLAPI) SetLineWidth(width float32) {
+	gl.LineWidth(width)
 }
 
 func (RealMeshGLAPI) Uniform1f(location int32, value float32) {
@@ -641,15 +650,8 @@ func (m *MeshRenderable) DrawOutline(viewProj [16]float32, tint Color, width flo
 	if m.vertexCount == 0 {
 		return nil
 	}
-	if m.outlineProgram == 0 {
-		prog, mvpLoc, expandLoc, colorLoc, err := state.CreateOutlineShaderProgram()
-		if err != nil {
-			return err
-		}
-		m.outlineProgram = prog
-		m.outlineMvpLoc = mvpLoc
-		m.outlineExpandLoc = expandLoc
-		m.outlineColorLoc = colorLoc
+	if m.program == 0 {
+		return nil
 	}
 
 	if tint.A == 0 {
@@ -666,33 +668,44 @@ func (m *MeshRenderable) DrawOutline(viewProj [16]float32, tint Color, width flo
 	model := transformToMat4(wt)
 	mvp := mat4MulEngine(viewProj, model)
 
-	m.GL.UseProgram(m.outlineProgram)
-	m.GL.UniformMatrix4fv(m.outlineMvpLoc, 1, false, &mvp[0])
-	state.SetAlphaBlending(true)
-	state.SetDepthWrite(false)
-	// Draw expanded shells on both sides; the stencil pass masks object pixels,
-	// leaving only the outer halo.
-	state.SetTwoSided(true)
-	state.SetDepthFunc(gl.LESS)
-	rgba := [4]float32{
+	// Use the normal mesh program with a solid-color fragment branch. The
+	// outline is the same mesh, slightly expanded along its normals, drawn as
+	// a fat wireframe after the lit object. This is deliberately not a
+	// separate shader/program: the dedicated outline program has proven
+	// unreliable on some drivers, while the main program is already warm.
+	m.GL.UseProgram(m.program)
+	m.GL.UniformMatrix4fv(m.GL.UniformLocation(m.program, "uMVP"), 1, false, &mvp[0])
+	m.uploadMaterialAndLights(nil, Vector3{}, [3]float32{1, 1, 1}, 0.5, 0.5)
+	locMode := m.GL.UniformLocation(m.program, "uOutlineMode")
+	locColor := m.GL.UniformLocation(m.program, "uOutlineColor")
+	locExpand := m.GL.UniformLocation(m.program, "uOutlineExpand")
+	wireMode := float32(2)
+	expand := base
+	rgba := [3]float32{
 		float32(tint.R) / 255.0,
 		float32(tint.G) / 255.0,
 		float32(tint.B) / 255.0,
-		float32(tint.A) / 255.0,
 	}
-	alphas := [...]float32{0.82, 0.42, 0.18}
-	maxLayer := OutlineGlowLayers
-	if maxLayer > len(alphas) {
-		maxLayer = len(alphas)
+	m.GL.Uniform1fv(locMode, 1, &wireMode)
+	m.GL.Uniform1fv(locExpand, 1, &expand)
+	m.GL.Uniform3fv(locColor, 1, &rgba[0])
+
+	state.SetAlphaBlending(true)
+	state.SetDepthWrite(false)
+	state.SetTwoSided(true)
+	state.SetDepthFunc(gl.LEQUAL)
+	if lw, ok := m.GL.(interface{ SetLineWidth(float32) }); ok {
+		lw.SetLineWidth(3.0)
 	}
+	m.GL.PolygonModeWireframe(true)
 	m.GL.BindVertexArray(m.vao)
-	for i := 0; i < maxLayer; i++ {
-		expand := base * float32(i+1)
-		state.Uniform1f(m.outlineExpandLoc, expand)
-		state.Uniform4f(m.outlineColorLoc, rgba[0], rgba[1], rgba[2], alphas[i]*rgba[3])
-		m.GL.DrawArraysTriangles(0, m.vertexCount)
-	}
+	m.GL.DrawArraysTriangles(0, m.vertexCount)
 	m.GL.BindVertexArray(0)
+	m.GL.PolygonModeWireframe(false)
+	if lw, ok := m.GL.(interface{ SetLineWidth(float32) }); ok {
+		lw.SetLineWidth(1)
+	}
+	state.SetDepthFunc(gl.LESS)
 	state.SetDepthWrite(true)
 	state.SetAlphaBlending(false)
 	state.SetTwoSided(false)
@@ -1083,6 +1096,18 @@ func (s *BaseScene) DrawMeshRenderables(viewProj [16]float32) int {
 		if err := e.mr.DrawWithLights(viewProj, lights, cameraPos, e.tint, e.rough, e.spec); err == nil {
 			drawn++
 		}
+	}
+	// Draw the outline last: the wireframe is slightly expanded and tests
+	// against the object's depth, so only the edges remain visible.
+	for _, obj := range s.collectAllObjects(false) {
+		if obj == nil || !obj.Active {
+			continue
+		}
+		mr := obj.GetMeshRenderable()
+		if mr == nil || !mr.Visible || !mr.IsOutlined() {
+			continue
+		}
+		_ = mr.DrawOutline(viewProj, mr.OutlineColor, mr.OutlineWidth)
 	}
 	return drawn
 }

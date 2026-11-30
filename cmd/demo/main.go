@@ -457,6 +457,11 @@ func runDemo(ctx context.Context, opts demoServerOptions) error {
 		}
 
 		overlay.DrawUI = func() {
+			// Draw the interaction overlay before the debug window so it remains
+			// visible when that window is collapsed or has an early return.
+			if scene.interactionCtrl != nil {
+				scene.interactionCtrl.DrawImGui(float32(glCtx.FramebufferW), float32(glCtx.FramebufferH))
+			}
 			imgui.SetNextWindowSizeV(imgui.NewVec2(430, 360), imgui.CondFirstUseEver)
 			if !imgui.Begin("Project Engine - Kitchen Sink Demo") {
 				imgui.End()

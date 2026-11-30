@@ -6,7 +6,7 @@ import (
 	"github.com/go-gl/gl/v3.3-core/gl"
 )
 
-func TestMeshRenderableOutlineDrawsGlowShells(t *testing.T) {
+func TestMeshRenderableOutlineDrawsFatWireframe(t *testing.T) {
 	obj := NewGameObject("outline_prop", "Outline Prop")
 	obj.AddComponent(NewTransformComponentAt(NewVector3(0, 1, 0)))
 	mc := NewMeshComponent("../assets/models/props/kitchen_toaster.gltf")
@@ -29,10 +29,10 @@ func TestMeshRenderableOutlineDrawsGlowShells(t *testing.T) {
 	if err := mr.DrawOutline(identity, mr.OutlineColor, mr.OutlineWidth); err != nil {
 		t.Fatalf("outline draw: %v", err)
 	}
-	if got := mock.drawCalls - before; got != OutlineGlowLayers {
-		t.Fatalf("outline shell draws = %d, want %d", got, OutlineGlowLayers)
+	if got := mock.drawCalls - before; got != 1 {
+		t.Fatalf("outline wireframe draws = %d, want 1", got)
 	}
-	if len(mock.depthFuncs) != 1 || mock.depthFuncs[0] != gl.LESS {
-		t.Fatalf("depth funcs = %v, want LESS", mock.depthFuncs)
+	if len(mock.depthFuncs) == 0 || mock.depthFuncs[0] != gl.LEQUAL {
+		t.Fatalf("depth funcs = %v, want initial LEQUAL", mock.depthFuncs)
 	}
 }
