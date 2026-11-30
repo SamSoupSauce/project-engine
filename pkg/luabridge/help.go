@@ -93,11 +93,13 @@ var componentDocs = map[string]componentDoc{
 		Description: "Concrete OpenGL 3.3 Core Renderable component drawing an entity's MeshComponent.",
 		Constraint:  "Requires both Transform (*engine.TransformComponent) and loaded Mesh (*engine.MeshComponent).",
 		Fields: []string{
-			"visible, wireframe",
+			"visible, wireframe, outlined, outline_width",
 		},
 		Methods: []string{
 			"SetVisible(bool) / IsVisible() -> bool",
 			"SetWireframe(bool) / IsWireframe() -> bool",
+			"SetOutlined(bool) / IsOutlined() -> bool",
+			"SetOutlineColor(r, g, b, [a])",
 			"ValidateConstraint() -> bool, errString",
 			"GetTransform() -> Transform",
 			"GetMesh() -> Mesh",

@@ -11,6 +11,8 @@ type mockMeshGLAPI struct {
 	vboCreated uint32
 	uploaded   []float32
 	drawnVerts int32
+	drawCalls  int
+	depthFuncs []uint32
 	disposed   bool
 }
 
@@ -37,7 +39,20 @@ func (m *mockMeshGLAPI) Uniform2fv(int32, int32, *float32)             {}
 func (m *mockMeshGLAPI) Uniform1fv(int32, int32, *float32)             {}
 func (m *mockMeshGLAPI) Uniform1i(int32, int32)                        {}
 func (m *mockMeshGLAPI) PolygonModeWireframe(bool)                     {}
-func (m *mockMeshGLAPI) DrawArraysTriangles(_ int32, count int32)      { m.drawnVerts = count }
+func (m *mockMeshGLAPI) DrawArraysTriangles(_ int32, count int32) {
+	m.drawnVerts = count
+	m.drawCalls++
+}
+func (m *mockMeshGLAPI) SetAlphaBlending(bool)    {}
+func (m *mockMeshGLAPI) SetDepthWrite(bool)       {}
+func (m *mockMeshGLAPI) SetTwoSided(bool)         {}
+func (m *mockMeshGLAPI) SetDepthFunc(fn uint32)   { m.depthFuncs = append(m.depthFuncs, fn) }
+func (m *mockMeshGLAPI) SetFrontFaceCulling(bool) {}
+func (m *mockMeshGLAPI) CreateOutlineShaderProgram() (uint32, int32, int32, int32, error) {
+	return 13, 1, 2, 3, nil
+}
+func (m *mockMeshGLAPI) Uniform1f(int32, float32)                            {}
+func (m *mockMeshGLAPI) Uniform4f(int32, float32, float32, float32, float32) {}
 
 func TestMeshComponentAndMeshRenderableConstraints(t *testing.T) {
 	obj := NewGameObject("toaster", "Toaster")

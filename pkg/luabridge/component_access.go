@@ -1457,6 +1457,26 @@ func (b *LuaBridge) registerMeshRenderableType() {
 		L.Push(lua.LBool(mr.Wireframe))
 		return 1
 	}))
+	b.L.SetField(methods, "SetOutlined", b.L.NewFunction(func(L *lua.LState) int {
+		mr := checkMeshRenderable(L, 1)
+		mr.SetOutlined(L.CheckBool(2))
+		return 0
+	}))
+	b.L.SetField(methods, "IsOutlined", b.L.NewFunction(func(L *lua.LState) int {
+		mr := checkMeshRenderable(L, 1)
+		L.Push(lua.LBool(mr.IsOutlined()))
+		return 1
+	}))
+	b.L.SetField(methods, "SetOutlineColor", b.L.NewFunction(func(L *lua.LState) int {
+		mr := checkMeshRenderable(L, 1)
+		mr.SetOutlineColor(engine.Color{
+			R: luaChannelToByte(float64(L.CheckNumber(2))),
+			G: luaChannelToByte(float64(L.CheckNumber(3))),
+			B: luaChannelToByte(float64(L.CheckNumber(4))),
+			A: luaChannelToByte(float64(L.OptNumber(5, 1.0))),
+		})
+		return 0
+	}))
 	b.L.SetField(methods, "ValidateConstraint", b.L.NewFunction(func(L *lua.LState) int {
 		mr := checkMeshRenderable(L, 1)
 		if err := mr.ValidateConstraint(); err != nil {
@@ -1499,6 +1519,10 @@ func (b *LuaBridge) registerMeshRenderableType() {
 			L.Push(lua.LBool(mr.Visible))
 		case "wireframe", "Wireframe":
 			L.Push(lua.LBool(mr.Wireframe))
+		case "outlined", "Outlined":
+			L.Push(lua.LBool(mr.Outlined))
+		case "outline_width", "OutlineWidth":
+			L.Push(lua.LNumber(mr.OutlineWidth))
 		default:
 			L.Push(lua.LNil)
 		}

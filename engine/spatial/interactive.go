@@ -192,15 +192,9 @@ func (ic *InteractiveComponent) SetHovered(hovered bool) {
 		width = engine.DefaultOutlineGain
 	}
 
-	if !applyOutlineToObject(ic.Owner, hovered, tint, width) {
-		for _, child := range ic.Owner.Children {
-			applyOutlineToSubtree(child, hovered, tint, width)
-		}
-	} else if !hovered {
-		// Ensure child overrides are also cleared if unhighlighting.
-		for _, child := range ic.Owner.Children {
-			applyOutlineToSubtree(child, false, tint, width)
-		}
+	applyOutlineToObject(ic.Owner, hovered, tint, width)
+	for _, child := range ic.Owner.Children {
+		applyOutlineToSubtree(child, hovered, tint, width)
 	}
 }
 
@@ -218,17 +212,25 @@ func applyOutlineToObject(obj *engine.GameObject, hovered bool, tint engine.Colo
 	if obj == nil {
 		return false
 	}
+	applied := false
+	if mr := obj.GetMeshRenderable(); mr != nil {
+		mr.SetOutlined(hovered)
+		if hovered {
+			mr.SetOutlineColor(tint)
+			mr.OutlineWidth = width
+		}
+		applied = true
+	}
 	comp := obj.GetComponent(reflect.TypeOf((*engine.Renderable)(nil)))
-	r, ok := comp.(*engine.Renderable)
-	if !ok || r == nil {
-		return false
+	if r, ok := comp.(*engine.Renderable); ok && r != nil {
+		r.SetOutlined(hovered)
+		if hovered {
+			r.OutlineColor = tint
+			r.OutlineWidth = width
+		}
+		applied = true
 	}
-	r.SetOutlined(hovered)
-	if hovered {
-		r.OutlineColor = tint
-		r.OutlineWidth = width
-	}
-	return true
+	return applied
 }
 
 func applyOutlineToSubtree(obj *engine.GameObject, hovered bool, tint engine.Color, width float32) {
@@ -278,7 +280,9 @@ func ResolveInteractiveFromHit(world *PhysicsWorld, scene engine.Scene, hit engi
 	}
 
 	if obj == nil && scene != nil && hit.BodyID != "" {
-		if finder, ok := scene.(interface{ FindByID(string) *engine.GameObject }); ok {
+		if finder, ok := scene.(interface {
+			FindByID(string) *engine.GameObject
+		}); ok {
 			obj = finder.FindByID(hit.BodyID)
 		}
 	}

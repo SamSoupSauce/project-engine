@@ -27,14 +27,19 @@ layout (location = 2) in vec3 aNormal;
 
 uniform mat4 uMVP;
 uniform mat4 uModel;
+uniform float uOutlineExpand;
 
 out vec3 vColor;
 out vec3 vNormal;
 out vec3 vWorldPos;
 
 void main() {
-    vec4 world = uModel * vec4(aPos, 1.0);
-    gl_Position = uMVP * vec4(aPos, 1.0);
+    vec3 position = aPos;
+    if (uOutlineExpand > 0.0001 && length(aNormal) > 0.0001) {
+        position += normalize(aNormal) * uOutlineExpand;
+    }
+    vec4 world = uModel * vec4(position, 1.0);
+    gl_Position = uMVP * vec4(position, 1.0);
     vColor = aColor;
     vNormal = mat3(uModel) * aNormal;
     vWorldPos = world.xyz;
@@ -59,6 +64,9 @@ uniform float uEmissive;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform float uSunIntensity;
+uniform float uOutlineMode;
+uniform vec3 uOutlineColor;
+uniform float uOutlineAlpha;
 uniform float uRoughness;
 uniform float uSpecular;
 
@@ -98,6 +106,10 @@ void main() {
     vec3 V = normalize(uCameraPos - vWorldPos);
     vec3 lit = base * max(uAmbient, 0.0);
     lit += base * max(uEmissive, 0.0);
+    // Hover highlight: a soft emissive rim that reads as a glowing outline
+    // around the interactive object's silhouette.
+    float rim = pow(1.0 - abs(dot(N, V)), 0.8);
+    lit += uOutlineColor * (uOutlineMode * (rim * 6.0 + 0.05));
 
     for (int i = 0; i < MAX_POINT_LIGHTS; i++) {
         if (i >= uPointCount) { break; }
@@ -155,6 +167,31 @@ void main() {
     // from the bulb even where the front face normal points away from it.
     lit += base * uTransmission * 0.05;
     FragColor = vec4(lit, clamp(uAlpha, 0.0, 1.0));
+}
+`
+
+const meshOutlineVertShaderSrc = `#version 330 core
+layout (location = 0) in vec3 aPos;
+layout (location = 2) in vec3 aNormal;
+
+uniform mat4 uMVP;
+uniform float uOutlineExpand;
+
+void main() {
+    vec3 position = aPos;
+    if (uOutlineExpand > 0.0001 && length(aNormal) > 0.0001) {
+        position += normalize(aNormal) * uOutlineExpand;
+    }
+    gl_Position = uMVP * vec4(position, 1.0);
+}
+`
+
+const meshOutlineFragShaderSrc = `#version 330 core
+uniform vec4 uOutlineColor;
+out vec4 FragColor;
+
+void main() {
+    FragColor = uOutlineColor;
 }
 `
 
@@ -290,6 +327,58 @@ func (RealMeshGLAPI) SetTwoSided(enabled bool) {
 	gl.Enable(gl.CULL_FACE)
 }
 
+func (RealMeshGLAPI) SetDepthFunc(funcID uint32) {
+	gl.DepthFunc(funcID)
+}
+
+func (RealMeshGLAPI) SetFrontFaceCulling(enabled bool) {
+	gl.Enable(gl.CULL_FACE)
+	if enabled {
+		gl.CullFace(gl.FRONT)
+		return
+	}
+	gl.CullFace(gl.BACK)
+}
+
+func (RealMeshGLAPI) CreateOutlineShaderProgram() (uint32, int32, int32, int32, error) {
+	vs, err := compileGLShader(gl.VERTEX_SHADER, meshOutlineVertShaderSrc)
+	if err != nil {
+		return 0, -1, -1, -1, err
+	}
+	defer gl.DeleteShader(vs)
+	fs, err := compileGLShader(gl.FRAGMENT_SHADER, meshOutlineFragShaderSrc)
+	if err != nil {
+		return 0, -1, -1, -1, err
+	}
+	defer gl.DeleteShader(fs)
+	prog := gl.CreateProgram()
+	gl.AttachShader(prog, vs)
+	gl.AttachShader(prog, fs)
+	gl.LinkProgram(prog)
+	var ok int32
+	gl.GetProgramiv(prog, gl.LINK_STATUS, &ok)
+	if ok == gl.FALSE {
+		var logLen int32
+		gl.GetProgramiv(prog, gl.INFO_LOG_LENGTH, &logLen)
+		msg := make([]byte, logLen+1)
+		gl.GetProgramInfoLog(prog, logLen, nil, &msg[0])
+		gl.DeleteProgram(prog)
+		return 0, -1, -1, -1, fmt.Errorf("outline shader link failed: %s", string(msg))
+	}
+	mvpLoc := gl.GetUniformLocation(prog, gl.Str("uMVP\x00"))
+	expandLoc := gl.GetUniformLocation(prog, gl.Str("uOutlineExpand\x00"))
+	colorLoc := gl.GetUniformLocation(prog, gl.Str("uOutlineColor\x00"))
+	return prog, mvpLoc, expandLoc, colorLoc, nil
+}
+
+func (RealMeshGLAPI) Uniform1f(location int32, value float32) {
+	gl.Uniform1f(location, value)
+}
+
+func (RealMeshGLAPI) Uniform4f(location int32, v0, v1, v2, v3 float32) {
+	gl.Uniform4f(location, v0, v1, v2, v3)
+}
+
 func (RealMeshGLAPI) PolygonModeWireframe(wireframe bool) {
 	if wireframe {
 		gl.PolygonMode(gl.FRONT_AND_BACK, gl.LINE)
@@ -308,6 +397,9 @@ type MeshRenderable struct {
 	Owner         *GameObject
 	Visible       bool
 	Wireframe     bool
+	Outlined      bool
+	OutlineColor  Color
+	OutlineWidth  float32
 	Alpha         float32
 	Transmission  float32
 	DoubleSided   bool
@@ -321,14 +413,21 @@ type MeshRenderable struct {
 	vao           uint32
 	vbo           uint32
 	vertexCount   int32
+
+	outlineProgram   uint32
+	outlineMvpLoc    int32
+	outlineExpandLoc int32
+	outlineColorLoc  int32
 }
 
 // NewMeshRenderable creates a visible MeshRenderable using RealMeshGLAPI by default.
 func NewMeshRenderable() *MeshRenderable {
 	return &MeshRenderable{
-		Visible: true,
-		Alpha:   1,
-		GL:      RealMeshGLAPI{},
+		Visible:      true,
+		OutlineColor: Color{R: 255, G: 199, B: 51, A: 255},
+		OutlineWidth: DefaultOutlineGain,
+		Alpha:        1,
+		GL:           RealMeshGLAPI{},
 	}
 }
 
@@ -340,6 +439,27 @@ func (m *MeshRenderable) Init(owner *GameObject) {
 
 // Update implements Component.
 func (m *MeshRenderable) Update(_ float32) {}
+
+// SetOutlined toggles the glowing hover outline for this mesh.
+func (m *MeshRenderable) SetOutlined(enabled bool) {
+	if m == nil {
+		return
+	}
+	m.Outlined = enabled
+}
+
+// IsOutlined reports whether this mesh currently has a hover outline.
+func (m *MeshRenderable) IsOutlined() bool {
+	return m != nil && m.Outlined
+}
+
+// SetOutlineColor sets the hover outline tint; a zero alpha keeps the default.
+func (m *MeshRenderable) SetOutlineColor(c Color) {
+	if m == nil || c.A == 0 {
+		return
+	}
+	m.OutlineColor = c
+}
 
 // Destroy releases OpenGL shader/buffer objects cleanly.
 func (m *MeshRenderable) Destroy() {
@@ -363,6 +483,10 @@ func (m *MeshRenderable) DisposeGL() {
 	if m.program != 0 {
 		m.GL.DeleteProgram(m.program)
 		m.program = 0
+	}
+	if m.outlineProgram != 0 {
+		m.GL.DeleteProgram(m.outlineProgram)
+		m.outlineProgram = 0
 	}
 	m.uploadedAsset = nil
 	m.vertexCount = 0
@@ -391,6 +515,24 @@ func (m *MeshRenderable) ValidateConstraint() error {
 func (m *MeshRenderable) Draw(viewProj [16]float32) error {
 	return m.DrawWithLights(viewProj, nil, Vector3{}, [3]float32{1, 1, 1}, 0.5, 0.5)
 }
+
+// outlineStateGLAPI is implemented by the real GL backend to bracket a glowing
+// outline shell draw. Test/mock backends can omit it and still exercise the
+// normal forward path.
+type outlineStateGLAPI interface {
+	SetAlphaBlending(enabled bool)
+	SetDepthWrite(enabled bool)
+	SetTwoSided(enabled bool)
+	SetDepthFunc(funcID uint32)
+	SetFrontFaceCulling(enabled bool)
+	CreateOutlineShaderProgram() (program uint32, mvpLoc, expandLoc, colorLoc int32, err error)
+	Uniform1f(location int32, value float32)
+	Uniform4f(location int32, v0, v1, v2, v3 float32)
+}
+
+// OutlineGlowLayers is the number of expanded silhouette shells used to create
+// the soft hover glow around an interactable mesh.
+const OutlineGlowLayers = 3
 
 // transparentStateGLAPI is implemented by the real GL backend to bracket a
 // translucent draw. Test/mock backends can omit it and still exercise the
@@ -470,6 +612,93 @@ func (m *MeshRenderable) DrawWithLights(viewProj [16]float32, lights []LightData
 	return nil
 }
 
+// DrawOutline renders a soft, multi-shell silhouette glow around this mesh.
+// It uses the dedicated unlit outline program so the glow cannot inherit the
+// surface shader's vertex/material colors, and draws after the forward pass.
+func (m *MeshRenderable) DrawOutline(viewProj [16]float32, tint Color, width float32) error {
+	if m == nil || !m.Visible || !m.Outlined {
+		return nil
+	}
+	if err := m.ValidateConstraint(); err != nil {
+		m.ConstraintErr = err
+		return err
+	}
+	m.ConstraintErr = nil
+	if m.GL == nil {
+		m.GL = RealMeshGLAPI{}
+	}
+	state, ok := m.GL.(outlineStateGLAPI)
+	if !ok {
+		return nil
+	}
+	mc := m.Owner.GetMeshComponent()
+	if m.uploadedAsset != mc.Asset || m.vao == 0 || m.program == 0 {
+		if err := m.uploadFromAsset(mc.Asset); err != nil {
+			return err
+		}
+	}
+	if m.vertexCount == 0 {
+		return nil
+	}
+	if m.outlineProgram == 0 {
+		prog, mvpLoc, expandLoc, colorLoc, err := state.CreateOutlineShaderProgram()
+		if err != nil {
+			return err
+		}
+		m.outlineProgram = prog
+		m.outlineMvpLoc = mvpLoc
+		m.outlineExpandLoc = expandLoc
+		m.outlineColorLoc = colorLoc
+	}
+
+	if tint.A == 0 {
+		tint = Color{R: 255, G: 199, B: 51, A: 255}
+	}
+	base := width
+	if base >= 1.0 {
+		base -= 1.0
+	}
+	if base <= 0 {
+		base = 0.04
+	}
+	wt := m.Owner.GetTransformComponent().WorldTransform()
+	model := transformToMat4(wt)
+	mvp := mat4MulEngine(viewProj, model)
+
+	m.GL.UseProgram(m.outlineProgram)
+	m.GL.UniformMatrix4fv(m.outlineMvpLoc, 1, false, &mvp[0])
+	state.SetAlphaBlending(true)
+	state.SetDepthWrite(false)
+	// Draw expanded shells on both sides; the stencil pass masks object pixels,
+	// leaving only the outer halo.
+	state.SetTwoSided(true)
+	state.SetDepthFunc(gl.LESS)
+	rgba := [4]float32{
+		float32(tint.R) / 255.0,
+		float32(tint.G) / 255.0,
+		float32(tint.B) / 255.0,
+		float32(tint.A) / 255.0,
+	}
+	alphas := [...]float32{0.82, 0.42, 0.18}
+	maxLayer := OutlineGlowLayers
+	if maxLayer > len(alphas) {
+		maxLayer = len(alphas)
+	}
+	m.GL.BindVertexArray(m.vao)
+	for i := 0; i < maxLayer; i++ {
+		expand := base * float32(i+1)
+		state.Uniform1f(m.outlineExpandLoc, expand)
+		state.Uniform4f(m.outlineColorLoc, rgba[0], rgba[1], rgba[2], alphas[i]*rgba[3])
+		m.GL.DrawArraysTriangles(0, m.vertexCount)
+	}
+	m.GL.BindVertexArray(0)
+	state.SetDepthWrite(true)
+	state.SetAlphaBlending(false)
+	state.SetTwoSided(false)
+	m.GL.UseProgram(0)
+	return nil
+}
+
 func (m *MeshRenderable) uploadMaterialAndLights(lights []LightData, cameraPos Vector3, tint [3]float32, roughness, specular float32) {
 	loc := func(name string) int32 { return m.GL.UniformLocation(m.program, name) }
 	m.GL.Uniform3fv(loc("uCameraPos"), 1, &[]float32{cameraPos.X, cameraPos.Y, cameraPos.Z}[0])
@@ -498,6 +727,20 @@ func (m *MeshRenderable) uploadMaterialAndLights(lights []LightData, cameraPos V
 	m.GL.Uniform1fv(loc("uSunIntensity"), 1, &[]float32{sunIntensity}[0])
 	m.GL.Uniform1fv(loc("uRoughness"), 1, &[]float32{roughness}[0])
 	m.GL.Uniform1fv(loc("uSpecular"), 1, &[]float32{specular}[0])
+	outlineMode := float32(0)
+	if m.Outlined {
+		outlineMode = 1
+	}
+	outlineColor := [3]float32{
+		float32(m.OutlineColor.R) / 255.0,
+		float32(m.OutlineColor.G) / 255.0,
+		float32(m.OutlineColor.B) / 255.0,
+	}
+	outlineExpand := float32(0)
+	m.GL.Uniform1fv(loc("uOutlineMode"), 1, &outlineMode)
+	m.GL.Uniform1fv(loc("uOutlineExpand"), 1, &outlineExpand)
+	m.GL.Uniform3fv(loc("uOutlineColor"), 1, &outlineColor[0])
+	m.GL.Uniform1fv(loc("uOutlineAlpha"), 1, &outlineMode)
 
 	pointPos := make([]float32, 0, 16*3)
 	pointColor := make([]float32, 0, 16*3)
@@ -747,6 +990,12 @@ type meshDrawEntry struct {
 	dist2  float32
 }
 
+type meshOutlineEntry struct {
+	mr    *MeshRenderable
+	tint  Color
+	width float32
+}
+
 func (s *BaseScene) DrawMeshRenderables(viewProj [16]float32) int {
 	if s == nil || s.Root == nil {
 		return 0
@@ -834,5 +1083,93 @@ func (s *BaseScene) DrawMeshRenderables(viewProj [16]float32) int {
 			drawn++
 		}
 	}
+	return drawn
+}
+
+type meshOutlineSceneEntry struct {
+	obj    *GameObject
+	mr     *MeshRenderable
+	tint   [3]float32
+	rough  float32
+	spec   float32
+	alpha  float32
+	trans  float32
+	emiss  float32
+	twoSid bool
+}
+
+// DrawMeshRenderableOutlines draws hover glows through the stencil outline pass.
+// It is separate from DrawMeshRenderables so headless tests can exercise mesh
+// drawing without needing an OpenGL stencil context.
+func (s *BaseScene) DrawMeshRenderableOutlines(viewProj [16]float32, pass *OutlinePass) int {
+	if s == nil || s.Root == nil || pass == nil || pass.Program == 0 {
+		return 0
+	}
+	lights := s.CollectLights()
+	cameraPos := s.Camera.Position
+	entries := make([]meshOutlineSceneEntry, 0, 8)
+	commands := make([]DrawCommand, 0, 8)
+	byID := make(map[string]int, 8)
+	for _, obj := range s.collectAllObjects(false) {
+		if obj == nil || !obj.Active {
+			continue
+		}
+		mr := obj.GetMeshRenderable()
+		if mr == nil || !mr.Visible || !mr.IsOutlined() {
+			continue
+		}
+		tint := [3]float32{1, 1, 1}
+		roughness, specular := float32(0.5), float32(0.5)
+		alpha, transmission, twoSided := float32(1), float32(0), false
+		emissive := float32(0)
+		for _, c := range obj.Components {
+			if mp, ok := c.(MaterialProvider); ok {
+				tint, roughness, specular = mp.RenderTint()
+			}
+			if tp, ok := c.(TransparencyProvider); ok {
+				alpha, transmission, twoSided = tp.RenderAlpha()
+			}
+			if ep, ok := c.(EmissiveProvider); ok {
+				emissive = ep.RenderEmissive()
+			}
+		}
+		id := fmt.Sprintf("outline_%d", len(entries))
+		entries = append(entries, meshOutlineSceneEntry{
+			obj: obj, mr: mr, tint: tint, rough: roughness, spec: specular,
+			alpha: alpha, trans: transmission, emiss: emissive, twoSid: twoSided,
+		})
+		byID[id] = len(entries) - 1
+		commands = append(commands, DrawCommand{
+			WorldTransform: obj.GetWorldTransform(),
+			MeshID:         id,
+			Flags:          FlagVisible | FlagOutline,
+			OutlineColor:   mr.OutlineColor,
+			OutlineWidth:   mr.OutlineWidth,
+		})
+	}
+	if len(entries) == 0 {
+		return 0
+	}
+	drawn := 0
+	pass.Execute(commands, func(cmd DrawCommand, isOutlinePass bool) {
+		idx, ok := byID[cmd.MeshID]
+		if !ok {
+			return
+		}
+		e := entries[idx]
+		if isOutlinePass {
+			if err := e.mr.DrawOutline(viewProj, cmd.OutlineColor, cmd.OutlineWidth); err == nil {
+				drawn++
+			}
+			return
+		}
+		e.mr.Alpha = e.alpha
+		e.mr.Transmission = e.trans
+		e.mr.Emissive = e.emiss
+		e.mr.DoubleSided = e.twoSid
+		if err := e.mr.DrawWithLights(viewProj, lights, cameraPos, e.tint, e.rough, e.spec); err == nil {
+			drawn++
+		}
+	})
 	return drawn
 }

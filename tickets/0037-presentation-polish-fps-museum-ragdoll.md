@@ -130,3 +130,11 @@ Now that `kitchen_sink` instantiates props procedurally from Lua (Ticket 0036), 
 - Verification: walking into the floor lamp stops the FPS character at the tall
   pole; walking into the pendant shade rotates the lamp around its ceiling hinge
   while the shade and bulb follow, then the lamp settles at the hinge limit.
+
+### Interactive hover glow
+
+- `applyOutlineToObject` now drives the modern `MeshRenderable` path (as well as the legacy `Renderable` path), so prefab props with a real mesh show the highlight.
+- The mesh shader adds a view-dependent emissive rim (`uOutlineMode`/`uOutlineColor`) that lights the silhouette edge without repainting the whole object. `InteractiveComponent` supplies the cached amber `DefaultHighlightTint` and the controller clears it as soon as the reticle leaves the object.
+- The KitchenSink scene now owns an `interaction.Controller`; each frame its reticle raycast sets `InteractiveComponent.Hovered`, which propagates to `MeshRenderable.SetOutlined`. The outline tint/width can also be driven from Lua with `MeshRenderable:SetOutlined`, `IsOutlined`, and `SetOutlineColor`.
+- The FPS camera is used for the hover ray, so walking up to a prop and putting the reticle on it is enough to show the glow; looking away clears it.
+- Regression coverage: the outline/rim draw path plus `TestInteractiveHoverOutlinesMeshRenderable` (hover state → MeshRenderable outline) and the existing interaction controller look-away test.

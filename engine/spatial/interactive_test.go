@@ -108,3 +108,26 @@ func TestPhysicsGrabCarryAndThrow(t *testing.T) {
 		t.Fatalf("expected negative Z velocity after throwing forward, got %+v", vel)
 	}
 }
+
+func TestInteractiveHoverOutlinesMeshRenderable(t *testing.T) {
+	obj := engine.NewGameObject("mesh_interactive", "Mesh Interactive")
+	obj.AddComponent(engine.NewTransformComponentAt(engine.NewVector3(0, 1, 0)))
+	mc := engine.NewMeshComponent("../../assets/models/props/kitchen_toaster.gltf")
+	if mc.LoadErr != nil {
+		t.Fatalf("load mesh: %v", mc.LoadErr)
+	}
+	obj.AddComponent(mc)
+	mr := engine.NewMeshRenderable()
+	obj.AddComponent(mr)
+	ic := NewInteractiveComponent("Mesh Interactive", false)
+	obj.AddComponent(ic)
+
+	ic.SetHovered(true)
+	if !mr.IsOutlined() {
+		t.Fatal("expected MeshRenderable outline on InteractiveComponent hover")
+	}
+	ic.SetHovered(false)
+	if mr.IsOutlined() {
+		t.Fatal("expected MeshRenderable outline cleared when hover ends")
+	}
+}

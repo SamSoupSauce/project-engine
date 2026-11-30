@@ -11,6 +11,7 @@ import (
 	"github.com/SamSoupSauce/project-engine/engine"
 	"github.com/SamSoupSauce/project-engine/engine/hazards"
 	"github.com/SamSoupSauce/project-engine/engine/spatial"
+	"github.com/SamSoupSauce/project-engine/pkg/interaction"
 	"github.com/SamSoupSauce/project-engine/pkg/luabridge"
 	"github.com/SamSoupSauce/project-engine/pkg/tileimporter"
 )
@@ -37,21 +38,22 @@ type TileMapStats struct {
 type KitchenSinkDemoScene struct {
 	*engine.BaseScene
 
-	glCtx         *engine.GLContext
-	paths         engine.ResolvedWorkspacePaths
-	physicsWorld  *spatial.PhysicsWorld
-	hazardSys     *hazards.HazardSystem
-	worldMap      *tileimporter.WorldMap3D
-	tileStats     TileMapStats
-	tileMapObj    *engine.GameObject
-	cubeObj       *engine.GameObject
-	cubeTransform *engine.TransformComponent
-	propObjects   map[string]*engine.GameObject
-	propHome      map[string]engine.Transform
-	hudBarObj     *engine.GameObject
-	hudStatusObj  *engine.GameObject
-	crosshair     *engine.GameObject
-	warnings      []string
+	glCtx           *engine.GLContext
+	paths           engine.ResolvedWorkspacePaths
+	physicsWorld    *spatial.PhysicsWorld
+	hazardSys       *hazards.HazardSystem
+	interactionCtrl *interaction.Controller
+	worldMap        *tileimporter.WorldMap3D
+	tileStats       TileMapStats
+	tileMapObj      *engine.GameObject
+	cubeObj         *engine.GameObject
+	cubeTransform   *engine.TransformComponent
+	propObjects     map[string]*engine.GameObject
+	propHome        map[string]engine.Transform
+	hudBarObj       *engine.GameObject
+	hudStatusObj    *engine.GameObject
+	crosshair       *engine.GameObject
+	warnings        []string
 
 	rotDeg        float32
 	rotSpeed      float32
@@ -94,6 +96,7 @@ func newKitchenSinkDemoScene(glCtx *engine.GLContext, paths engine.ResolvedWorks
 	if pw, err := spatial.NewPhysicsWorld(spatial.DefaultPhysicsWorldConfig()); err == nil {
 		s.physicsWorld = pw
 		s.hazardSys = hazards.NewHazardSystem(pw, base)
+		s.interactionCtrl = interaction.NewController(pw, base)
 	} else {
 		s.warnings = append(s.warnings, fmt.Sprintf("physics disabled: %v", err))
 	}
@@ -271,6 +274,40 @@ func (s *KitchenSinkDemoScene) Update(dt float32) {
 		s.cubeTransform.SetRotation(engine.NewVector3(s.rotDeg*0.55, s.rotDeg, 0))
 	}
 	s.updateCameraPosition()
+	s.updateInteractionHover(dt)
+}
+
+// updateInteractionHover raycasts from the active camera and applies the
+// InteractiveComponent hover highlight to the object under the reticle.
+func (s *KitchenSinkDemoScene) updateInteractionHover(dt float32) {
+	if s.interactionCtrl == nil || s.Camera.Fovy <= 0 {
+		return
+	}
+	dir := engine.NewVector3(
+		s.Camera.Target.X-s.Camera.Position.X,
+		s.Camera.Target.Y-s.Camera.Position.Y,
+		s.Camera.Target.Z-s.Camera.Position.Z,
+	)
+	length := float32(math.Sqrt(float64(dir.X*dir.X + dir.Y*dir.Y + dir.Z*dir.Z)))
+	if length < 1e-6 {
+		return
+	}
+	dir = engine.NewVector3(dir.X/length, dir.Y/length, dir.Z/length)
+	viewportW, viewportH := float32(1280), float32(720)
+	if s.glCtx != nil {
+		if s.glCtx.FramebufferW > 0 {
+			viewportW = float32(s.glCtx.FramebufferW)
+		}
+		if s.glCtx.FramebufferH > 0 {
+			viewportH = float32(s.glCtx.FramebufferH)
+		}
+	}
+	s.interactionCtrl.Update(interaction.CameraPose{
+		Origin:    s.Camera.Position,
+		Forward:   dir,
+		ViewportW: viewportW,
+		ViewportH: viewportH,
+	}, dt)
 }
 
 func (s *KitchenSinkDemoScene) Draw3D() {
