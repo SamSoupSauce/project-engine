@@ -153,3 +153,38 @@ func rotateEuler(v [3]float32, rotDeg engine.Vector3) engine.Vector3 {
 	x, z = x*cy+z*sy, -x*sy+z*cy
 	return engine.NewVector3(float32(x), float32(y), float32(z))
 }
+
+// DirectionalLightComponent provides a scene-wide sun-like light.
+type DirectionalLightComponent struct {
+	Owner *engine.GameObject
+	LightBase
+	Direction [3]float32
+}
+
+// NewDirectionalLightComponent returns a soft cool-white key light.
+func NewDirectionalLightComponent() *DirectionalLightComponent {
+	return &DirectionalLightComponent{
+		LightBase: LightBase{Enabled: true, Color: [3]float32{0.82, 0.88, 1.0}, Intensity: 0.35},
+		Direction: [3]float32{-0.35, -1.0, -0.25},
+	}
+}
+
+func (d *DirectionalLightComponent) Init(owner *engine.GameObject) { d.Owner = owner }
+func (d *DirectionalLightComponent) Base() *LightBase              { return &d.LightBase }
+func (d *DirectionalLightComponent) Update(_ float32)              {}
+func (d *DirectionalLightComponent) Destroy()                      { d.Owner = nil }
+
+// LightData implements engine.LightSource.
+func (d *DirectionalLightComponent) LightData() engine.LightData {
+	dir := engine.NewVector3(d.Direction[0], d.Direction[1], d.Direction[2])
+	if d.Owner != nil {
+		dir = rotateEuler(d.Direction, d.Owner.GetWorldTransform().Rotation)
+	}
+	return engine.LightData{
+		Kind:      engine.LightKindDirectional,
+		Direction: dir,
+		Color:     engine.NewVector3(d.Color[0], d.Color[1], d.Color[2]),
+		Intensity: d.Intensity,
+		Enabled:   d.Enabled,
+	}
+}

@@ -1,0 +1,27 @@
+{
+  "id": "museum_block",
+  "name": "Museum Block",
+  "active": true,
+  "components": [
+    {
+      "name": "Transform",
+      "details": {
+        "position": { "x": 0, "y": 0, "z": 0 },
+        "rotation": { "x": 0, "y": 0, "z": 0 },
+        "scale": { "x": 1, "y": 1, "z": 1 }
+      }
+    },
+    {
+      "name": "Mesh",
+      "details": { "file_path": "assets/models/museum/block.gltf" }
+    },
+    {
+      "name": "MeshRenderable",
+      "details": { "visible": true, "wireframe": false }
+    },
+    {
+      "name": "Material",
+      "details": { "material_id": "rock_granite" }
+    }
+  ]
+}

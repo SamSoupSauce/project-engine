@@ -12,17 +12,18 @@ import (
 )
 
 const (
-	luaComponentClassTypeName  = "ComponentClass"
-	luaTransformTypeName       = "Transform"
-	luaMeshTypeName            = "Mesh"
-	luaMeshRenderableTypeName  = "MeshRenderable"
-	luaRigidBodyTypeName       = "RigidBody"
-	luaScriptComponentTypeName = "ScriptComponent"
-	luaPointLightTypeName      = "PointLight"
-	luaSpotLightTypeName       = "SpotLight"
-	luaMaterialTypeName        = "Material"
-	luaConstraintTypeName      = "Constraint"
-	luaCharacterTypeName       = "CharacterController"
+	luaComponentClassTypeName   = "ComponentClass"
+	luaTransformTypeName        = "Transform"
+	luaMeshTypeName             = "Mesh"
+	luaMeshRenderableTypeName   = "MeshRenderable"
+	luaRigidBodyTypeName        = "RigidBody"
+	luaScriptComponentTypeName  = "ScriptComponent"
+	luaPointLightTypeName       = "PointLight"
+	luaSpotLightTypeName        = "SpotLight"
+	luaDirectionalLightTypeName = "DirectionalLight"
+	luaMaterialTypeName         = "Material"
+	luaConstraintTypeName       = "Constraint"
+	luaCharacterTypeName        = "CharacterController"
 )
 
 // ComponentClass represents a Lua component class constant (e.g., Mesh, Transform, or custom Lua Component).
@@ -42,6 +43,7 @@ func (b *LuaBridge) registerComponentTypes() {
 	b.registerRigidBodyType()
 	b.registerScriptComponentType()
 	b.registerLightComponentTypes()
+	b.registerDirectionalLightType()
 	b.registerMaterialComponentType()
 	b.registerConstraintComponentType()
 	b.registerCharacterControllerType()
@@ -181,6 +183,7 @@ func (b *LuaBridge) registerComponentClassGlobals() {
 		{[]string{"ScriptComponent"}, "ScriptComponent", "*luabridge.ScriptComponent"},
 		{[]string{"PointLight", "PointLightComponent"}, "PointLight", "*components.PointLightComponent"},
 		{[]string{"SpotLight", "SpotLightComponent"}, "SpotLight", "*components.SpotLightComponent"},
+		{[]string{"DirectionalLight", "DirectionalLightComponent"}, "DirectionalLight", "*components.DirectionalLightComponent"},
 		{[]string{"Material", "MaterialComponent"}, "Material", "*components.MaterialComponent"},
 		{[]string{"Constraint", "ConstraintComponent"}, "Constraint", "*components.ConstraintComponent"},
 	}
@@ -207,20 +210,21 @@ func (b *LuaBridge) registerComponentClassGlobals() {
 
 func (b *LuaBridge) wrapBuiltinComponentMetatables() {
 	metatableToCanon := map[string]string{
-		luaTransformTypeName:       "Transform",
-		luaMeshTypeName:            "Mesh",
-		luaMeshRenderableTypeName:  "MeshRenderable",
-		luaRenderableTypeName:      "Renderable",
-		luaRenderable2DTypeName:    "Renderable2D",
-		luaRigidBodyTypeName:       "RigidBody",
-		luaInteractiveTypeName:     "InteractiveComponent",
-		luaFractureTypeName:        "FractureComponent",
-		luaScriptComponentTypeName: "ScriptComponent",
-		luaPointLightTypeName:      "PointLight",
-		luaSpotLightTypeName:       "SpotLight",
-		luaMaterialTypeName:        "Material",
-		luaConstraintTypeName:      "Constraint",
-		luaCharacterTypeName:       "CharacterController",
+		luaTransformTypeName:        "Transform",
+		luaMeshTypeName:             "Mesh",
+		luaMeshRenderableTypeName:   "MeshRenderable",
+		luaRenderableTypeName:       "Renderable",
+		luaRenderable2DTypeName:     "Renderable2D",
+		luaRigidBodyTypeName:        "RigidBody",
+		luaInteractiveTypeName:      "InteractiveComponent",
+		luaFractureTypeName:         "FractureComponent",
+		luaScriptComponentTypeName:  "ScriptComponent",
+		luaPointLightTypeName:       "PointLight",
+		luaSpotLightTypeName:        "SpotLight",
+		luaDirectionalLightTypeName: "DirectionalLight",
+		luaMaterialTypeName:         "Material",
+		luaConstraintTypeName:       "Constraint",
+		luaCharacterTypeName:        "CharacterController",
 	}
 
 	for mtName, canonName := range metatableToCanon {
@@ -570,6 +574,64 @@ func (b *LuaBridge) registerLightComponentTypes() {
 	b.registerLightType(luaSpotLightTypeName, func(L *lua.LState, idx int) *components.LightBase {
 		return checkSpotLight(L, idx).Base()
 	}, true)
+}
+
+func (b *LuaBridge) registerDirectionalLightType() {
+	mt := b.L.NewTypeMetatable(luaDirectionalLightTypeName)
+	methods := b.L.NewTable()
+	set := func(name string, fn lua.LGFunction) { b.L.SetField(methods, name, b.L.NewFunction(fn)) }
+	directional := func(L *lua.LState, idx int) *components.DirectionalLightComponent {
+		return checkDirectionalLight(L, idx)
+	}
+	set("SetColor", func(L *lua.LState) int {
+		directional(L, 1).SetColor(float32(L.CheckNumber(2)), float32(L.CheckNumber(3)), float32(L.CheckNumber(4)))
+		return 0
+	})
+	set("GetColor", func(L *lua.LState) int {
+		c := directional(L, 1)
+		L.Push(lua.LNumber(c.Color[0]))
+		L.Push(lua.LNumber(c.Color[1]))
+		L.Push(lua.LNumber(c.Color[2]))
+		return 3
+	})
+	set("SetIntensity", func(L *lua.LState) int { directional(L, 1).SetIntensity(float32(L.CheckNumber(2))); return 0 })
+	set("GetIntensity", func(L *lua.LState) int { L.Push(lua.LNumber(directional(L, 1).Intensity)); return 1 })
+	set("SetEnabled", func(L *lua.LState) int { directional(L, 1).SetEnabled(L.CheckBool(2)); return 0 })
+	set("IsEnabled", func(L *lua.LState) int { L.Push(lua.LBool(directional(L, 1).Enabled)); return 1 })
+	set("SetDirection", func(L *lua.LState) int {
+		d := directional(L, 1)
+		d.Direction = [3]float32{float32(L.CheckNumber(2)), float32(L.CheckNumber(3)), float32(L.CheckNumber(4))}
+		return 0
+	})
+	set("GetDirection", func(L *lua.LState) int {
+		d := directional(L, 1)
+		L.Push(lua.LNumber(d.Direction[0]))
+		L.Push(lua.LNumber(d.Direction[1]))
+		L.Push(lua.LNumber(d.Direction[2]))
+		return 3
+	})
+	b.L.SetField(mt, "__index", b.L.NewFunction(func(L *lua.LState) int {
+		d := directional(L, 1)
+		key := L.CheckString(2)
+		if fn := L.GetField(methods, key); fn != lua.LNil {
+			L.Push(fn)
+			return 1
+		}
+		switch key {
+		case "color", "Color":
+			L.Push(vec3LuaTable(L, d.Color[0], d.Color[1], d.Color[2]))
+		case "intensity", "Intensity":
+			L.Push(lua.LNumber(d.Intensity))
+		case "enabled", "Enabled":
+			L.Push(lua.LBool(d.Enabled))
+		case "direction", "Direction":
+			L.Push(vec3LuaTable(L, d.Direction[0], d.Direction[1], d.Direction[2]))
+		default:
+			L.Push(lua.LNil)
+		}
+		return 1
+	}))
+	b.L.SetField(mt, "__tostring", b.L.NewFunction(func(L *lua.LState) int { L.Push(lua.LString("DirectionalLight")); return 1 }))
 }
 
 func (b *LuaBridge) registerLightType(typeName string, base func(*lua.LState, int) *components.LightBase, isSpot bool) {
@@ -1099,6 +1161,8 @@ func componentReflectType(name string) reflect.Type {
 		return reflect.TypeOf((*components.PointLightComponent)(nil))
 	case "SpotLight":
 		return reflect.TypeOf((*components.SpotLightComponent)(nil))
+	case "DirectionalLight":
+		return reflect.TypeOf((*components.DirectionalLightComponent)(nil))
 	case "Material":
 		return reflect.TypeOf((*components.MaterialComponent)(nil))
 	case "Constraint":
@@ -1134,6 +1198,8 @@ func componentCanonicalName(comp engine.Component) string {
 		return "PointLight"
 	case *components.SpotLightComponent:
 		return "SpotLight"
+	case *components.DirectionalLightComponent:
+		return "DirectionalLight"
 	case *components.MaterialComponent:
 		return "Material"
 	case *components.ConstraintComponent:
@@ -1182,6 +1248,9 @@ func pushEngineComponent(L *lua.LState, comp engine.Component) bool {
 		return true
 	case *components.SpotLightComponent:
 		pushSpotLight(L, c)
+		return true
+	case *components.DirectionalLightComponent:
+		pushDirectionalLight(L, c)
 		return true
 	case *components.MaterialComponent:
 		pushMaterialComponent(L, c)
@@ -1480,6 +1549,26 @@ func checkMaterialComponent(L *lua.LState, idx int) *components.MaterialComponen
 		return m
 	}
 	L.ArgError(idx, "Material expected")
+	return nil
+}
+
+func pushDirectionalLight(L *lua.LState, d *components.DirectionalLightComponent) {
+	if d == nil {
+		L.Push(lua.LNil)
+		return
+	}
+	ud := L.NewUserData()
+	ud.Value = d
+	L.SetMetatable(ud, L.GetTypeMetatable(luaDirectionalLightTypeName))
+	L.Push(ud)
+}
+
+func checkDirectionalLight(L *lua.LState, idx int) *components.DirectionalLightComponent {
+	ud := L.CheckUserData(idx)
+	if d, ok := ud.Value.(*components.DirectionalLightComponent); ok && d != nil {
+		return d
+	}
+	L.ArgError(idx, "DirectionalLight expected")
 	return nil
 }
 

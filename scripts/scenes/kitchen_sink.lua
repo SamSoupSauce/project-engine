@@ -2,10 +2,42 @@
 -- generic prefab/constraint APIs. There is no baked scene entity list here.
 local lamp = dofile(workspace_paths().scripts .. "/props/lamp.lua")
 local fps = dofile(workspace_paths().scripts .. "/controllers/fps.lua")
+local corridor = dofile(workspace_paths().scripts .. "/lib/museum_corridor.lua")
+local stick = dofile(workspace_paths().scripts .. "/player/stick_figure.lua")
 
 local KitchenSink = {}
 local desk_lamp = nil
 local breakable = nil
+
+-- The scene's prop registration table. The corridor length and tile count are
+-- derived from #Props, not from a hard-coded room size.
+local PROPS = {
+    { id = "rainbow_cube",       prefab = "showcase/rainbow_cube",       position = { -1.8, 0.95, 0.2 } },
+    { id = "kitchen_toaster",    prefab = "showcase/kitchen_toaster",    position = { -0.4, 0.55, 0.5 } },
+    { id = "lamp_ceramic",       prefab = "showcase/lamp_ceramic",       position = { 0.9, 0.55, 0.5 } },
+    { id = "nightstand_drawer",  prefab = "showcase/nightstand_drawer",  position = { 2.2, 0.55, 0.5 } },
+    { id = "side_table_demo",    prefab = "furniture/side_table_01",     position = { 1.8, 0.0, -0.6 } },
+    { id = "hinged_cabinet",     prefab = "furniture/cabinet_01",        position = { -2.4, 0.0, -0.2 } },
+    { id = "breakable_assembly", prefab = "furniture/breakable_01",      position = { 2.5, 0.0, -0.8 } },
+    { id = "desk_lamp",          prefab = "props/lamp_parts/lamp_table_ceramic", position = { 1.35, 0.55, 0.5 } },
+    { id = "floor_lamp",         prefab = "props/lamp_parts/lamp_floor_steel",   position = { 3.45, 0.55, 0.5 } },
+}
+-- Resolve every registered prop into a uniform corridor bay. The table remains
+-- the single source of count/layout; removing an entry shrinks the hall.
+for i, prop in ipairs(PROPS) do
+    local bay = corridor.prop_position(i)
+    prop.position[1] = bay[1]
+    prop.position[3] = bay[3]
+end
+KitchenSink.Props = PROPS
+local function prop_position(id)
+    for _, prop in ipairs(PROPS) do
+        if prop.id == id then return prop.position end
+    end
+    return { 0, 0, 0 }
+end
+KitchenSink.corridorStart = corridor.start_position()
+KitchenSink.corridorTileCount = function() return corridor.tile_count(#PROPS) end
 
 local function child_by_id(root, id)
     if root == nil then return nil end
@@ -32,7 +64,7 @@ end
 local function spawn_side_table()
     local root = Engine.Instantiate("furniture/side_table_01", {
         id = "side_table_demo",
-        position = { 1.8, 0.0, -0.6 },
+        position = prop_position("side_table_demo"),
     })
     local drawer = child_by_id(root, "Top Drawer")
     add_constraint(drawer, root, {
@@ -48,7 +80,7 @@ end
 local function spawn_cabinet()
     local root = Engine.Instantiate("furniture/cabinet_01", {
         id = "hinged_cabinet",
-        position = { -2.4, 0.0, -0.2 },
+        position = prop_position("hinged_cabinet"),
     })
     local door = child_by_id(root, "Cabinet Door")
     if door ~= nil then
@@ -70,7 +102,7 @@ end
 local function spawn_breakable()
     local root = Engine.Instantiate("furniture/breakable_01", {
         id = "breakable_assembly",
-        position = { 2.5, 0.0, -0.8 },
+        position = prop_position("breakable_assembly"),
     })
     local panel = child_by_id(root, "Breakable Panel")
     breakable = add_constraint(panel, root, {
@@ -88,7 +120,7 @@ local function spawn_desk_lamp()
     desk_lamp = lamp.spawn({
         body = "lamp_table_ceramic",
         id = "desk_lamp",
-        position = { 1.35, 0.55, 0.5 },
+        position = prop_position("desk_lamp"),
     })
     if desk_lamp ~= nil then
         desk_lamp:AddComponent("InteractiveComponent", "Desk Lamp", false)
@@ -97,24 +129,17 @@ local function spawn_desk_lamp()
 end
 
 function KitchenSink.spawn_showcase()
-    -- Explicit spawn sequence: each prop runs its real prefab/Lua lifecycle.
+    -- Explicit registration order; each registered prefab runs its real
+    -- prefab/Lua lifecycle in the corridor bay assigned above.
     local roots = {}
-    roots[#roots + 1] = Engine.Instantiate("showcase/rainbow_cube", {
-        id = "rainbow_cube",
-        position = { -1.8, 0.95, 0.2 },
-    })
-    roots[#roots + 1] = Engine.Instantiate("showcase/kitchen_toaster", {
-        id = "kitchen_toaster",
-        position = { -0.4, 0.55, 0.5 },
-    })
-    roots[#roots + 1] = Engine.Instantiate("showcase/lamp_ceramic", {
-        id = "lamp_ceramic",
-        position = { 0.9, 0.55, 0.5 },
-    })
-    roots[#roots + 1] = Engine.Instantiate("showcase/nightstand_drawer", {
-        id = "nightstand_drawer",
-        position = { 2.2, 0.55, 0.5 },
-    })
+    for _, prop in ipairs(PROPS) do
+        if prop.prefab and prop.prefab:sub(1, 9) == "showcase/" then
+            roots[#roots + 1] = Engine.Instantiate(prop.prefab, {
+                id = prop.id,
+                position = prop.position,
+            })
+        end
+    end
     return roots
 end
 
@@ -133,9 +158,28 @@ end
 -- Full scene build from the scene's foundational state. This is the function
 -- passed to Engine.Reload by tooling and tests.
 function SpawnKitchenSink()
-    local player = fps.SpawnFPPlayer({ id = "player", position = { 0, 0, 2 }, yaw = 0, pitch = 0 })
-    local roots = KitchenSink.spawn_showcase()
-    if player ~= nil then roots[#roots + 1] = player end
+    -- The legacy TMX remains available for tile queries/debugging, but the
+    -- visible/collidable room shell is the prop-count-derived corridor.
+    local fixedRoom = Engine.FindGameObject("kitchen_sink_tiles")
+    if fixedRoom ~= nil then fixedRoom:SetActive(false) end
+    local corridorRoots = corridor.spawn(#PROPS)
+    local sun = Engine.CreateGameObject("Museum Key Light", { id = "museum_sun", position = { 0, 4, 0 } })
+    if sun ~= nil then
+        sun:AddComponent("DirectionalLight", {
+            direction = { -0.35, -1.0, -0.25 },
+            intensity = 0.18,
+            color = { 0.82, 0.88, 1.0 },
+        })
+        corridorRoots[#corridorRoots + 1] = sun
+    end
+    local player = fps.SpawnFPPlayer({ id = "player", position = corridor.start_position(), yaw = 0, pitch = 0 })
+    local roots = corridorRoots
+    for _, root in ipairs(KitchenSink.spawn_showcase()) do
+        roots[#roots + 1] = root
+    end
+    if player ~= nil then
+        stick.attach(player)
+    end
     roots[#roots + 1] = spawn_side_table()
     roots[#roots + 1] = spawn_cabinet()
     roots[#roots + 1] = spawn_breakable()
@@ -180,4 +224,5 @@ function ReloadKitchenSink()
     return Engine.Reload(SpawnKitchenSink)
 end
 
+_G.KitchenSink = KitchenSink
 return KitchenSink

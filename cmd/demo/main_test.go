@@ -253,3 +253,61 @@ func TestKitchenSinkSceneLoadsAllPropsAndTiles(t *testing.T) {
 		t.Fatal("expected KitchenSinkDemoScene headless loop to dispatch fixed ticks")
 	}
 }
+
+func TestMuseumCorridorScalesFromPropRegistryAndStickRagdoll(t *testing.T) {
+	repoRoot := filepath.Clean(filepath.Join("..", ".."))
+	_, paths, err := engine.LoadWorkspaceConfig(repoRoot, true, "")
+	if err != nil {
+		t.Fatalf("LoadWorkspaceConfig failed: %v", err)
+	}
+	scene := newKitchenSinkDemoScene(nil, paths)
+	defer scene.Unload()
+	bridge := luabridge.NewLuaBridge()
+	defer bridge.Close()
+	bridge.SetWorkspacePaths(paths)
+	bridge.BindScene(scene.BaseScene)
+	if scene.physicsWorld != nil {
+		bridge.PrefabEditor().SetPhysicsWorld(scene.physicsWorld)
+	}
+	scene.InitLampScript(bridge)
+	scene.Init()
+
+	out, err := bridge.Execute("return #KitchenSink.Props")
+	if err != nil {
+		t.Fatalf("read prop count: %v", err)
+	}
+	if strings.TrimSpace(out) != "9" {
+		t.Fatalf("prop registration count = %q, want 9", out)
+	}
+	out, err = bridge.Execute("return KitchenSink.corridorTileCount()")
+	if err != nil {
+		t.Fatalf("read corridor count: %v", err)
+	}
+	if strings.TrimSpace(out) != "38" {
+		t.Fatalf("corridor tile count = %q, want 38 (9*4+2)", out)
+	}
+	if scene.FindByID("museum_floor_1") == nil || scene.FindByID("museum_wall_left_1") == nil {
+		t.Fatal("procedural corridor shell was not instantiated")
+	}
+	out, err = bridge.Execute("local before=KitchenSink.corridorTileCount(); table.remove(KitchenSink.Props); local after=KitchenSink.corridorTileCount(); table.insert(KitchenSink.Props, {id='restored'}); return before, after")
+	if err != nil {
+		t.Fatalf("read dynamic corridor count: %v", err)
+	}
+	if strings.TrimSpace(out) != "38\n34" {
+		t.Fatalf("corridor count did not track prop removal: %q", out)
+	}
+	out, err = bridge.Execute("local p=Engine.FindGameObject('player'); return p ~= nil and p:GetComponent('StickFigure') ~= nil")
+	if err != nil || strings.TrimSpace(out) != "true" {
+		t.Fatalf("StickFigure component missing: out=%q err=%v", out, err)
+	}
+	out, err = bridge.Execute("return Player.Ragdoll()")
+	if err != nil || strings.TrimSpace(out) != "true" {
+		t.Fatalf("Player.Ragdoll failed: out=%q err=%v", out, err)
+	}
+	if scene.FindByID("ragdoll_player_torso") == nil {
+		t.Fatal("ragdoll torso was not spawned")
+	}
+	if len(scene.warnings) > 0 {
+		t.Fatalf("expected no scene warnings, got %v", scene.warnings)
+	}
+}

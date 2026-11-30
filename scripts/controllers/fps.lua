@@ -16,6 +16,7 @@ local FPS = {
     first_person = true,
     cursor_locked = true,
     keys = {},
+    ragdolled = false,
 }
 
 local FPSController = Component("FPSController", {
@@ -118,6 +119,9 @@ function FPSController:input(event)
 end
 
 function FPSController:Tick(dtMs)
+    if FPS.ragdolled then
+        return
+    end
     local dt = (dtMs or 10) / 1000.0
     local fwd = 0
     local strafe = 0
@@ -151,6 +155,7 @@ function FPS.spawn(opts)
     if existing ~= nil then
         Engine.DestroyGameObject(existing)
     end
+    FPS.ragdolled = false
     local player = Engine.CreateGameObject(opts.name or "Player", {
         id = opts.id or "player",
         position = opts.position or { 0, 0, 0 },

@@ -364,6 +364,27 @@ func gameObjectMethods(b *LuaBridge) map[string]lua.LGFunction {
 				obj.AddComponent(sl)
 				pushSpotLight(L, sl)
 				return 1
+			case "DirectionalLight":
+				d := components.NewDirectionalLightComponent()
+				if L.GetTop() >= 3 && L.Get(3) != lua.LNil {
+					if details, ok := luaValueToGo(L.Get(3)).(map[string]any); ok {
+						if v, ok := detailFloat(details, "intensity"); ok {
+							d.SetIntensity(float32(v))
+						}
+						if v, ok := detailBool(details, "enabled"); ok {
+							d.Enabled = v
+						}
+						if v, ok := detailVec3(details, "direction"); ok {
+							d.Direction = [3]float32{v.X, v.Y, v.Z}
+						}
+						if v, ok := detailVec3(details, "color"); ok {
+							d.SetColor(v.X, v.Y, v.Z)
+						}
+					}
+				}
+				obj.AddComponent(d)
+				pushDirectionalLight(L, d)
+				return 1
 			case "Material":
 				matID := L.OptString(3, "")
 				mc := components.NewMaterialComponent(matID, nil)
@@ -396,7 +417,11 @@ func gameObjectMethods(b *LuaBridge) map[string]lua.LGFunction {
 				}
 				world := b.PrefabEditor().physicsWorld()
 				bodyType := engine.PhysicsBodyType(int(detailFloatDefault(details, "body_type", float64(engine.BodyDynamic))))
-				rb := spatial.NewRigidBody(obj.ID+"_rb", world, bodyType, spatial.BoxShapeDesc(0.25, 0.25, 0.25))
+				shape := spatial.BoxShapeDesc(0.25, 0.25, 0.25)
+				if he, ok := detailVec3(details, "half_extents"); ok {
+					shape = spatial.BoxShapeDesc(he.X, he.Y, he.Z)
+				}
+				rb := spatial.NewRigidBody(obj.ID+"_rb", world, bodyType, shape)
 				if v, ok := detailFloat(details, "mass"); ok {
 					rb.Mass = float32(v)
 				}

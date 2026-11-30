@@ -108,6 +108,9 @@ func TestTicket32BlinnPhongUploadsLightAndMaterialUniforms(t *testing.T) {
 	if got := rec.floats["uAlpha"]; len(got) != 1 || got[0] != 1 {
 		t.Fatalf("uAlpha = %v, want 1 for an opaque renderable", got)
 	}
+	if got := rec.floats["uSunIntensity"]; len(got) != 1 || got[0] != 0 {
+		t.Fatalf("uSunIntensity = %v, want 0 when no directional light is registered", got)
+	}
 	if got := rec.floats["uSpotCone[0]"]; len(got) != 2 {
 		t.Fatalf("uSpotCone = %v", got)
 	} else {

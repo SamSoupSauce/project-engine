@@ -612,7 +612,11 @@ func (s *PrefabService) attachComponentFromSpec(obj *engine.GameObject, spec eng
 			obj.AddComponent(engine.NewTransformComponent())
 		}
 		bodyType := engine.PhysicsBodyType(int(detailFloatDefault(details, "body_type", float64(engine.BodyDynamic))))
-		rb := spatial.NewRigidBody(obj.ID+"_rb", s.physicsWorld(), bodyType, spatial.BoxShapeDesc(0.25, 0.25, 0.25))
+		shape := spatial.BoxShapeDesc(0.25, 0.25, 0.25)
+		if he, ok := detailVec3(details, "half_extents"); ok {
+			shape = spatial.BoxShapeDesc(he.X, he.Y, he.Z)
+		}
+		rb := spatial.NewRigidBody(obj.ID+"_rb", s.physicsWorld(), bodyType, shape)
 		if m, ok := detailFloat(details, "mass"); ok {
 			rb.Mass = float32(m)
 		}
@@ -748,6 +752,15 @@ func (s *PrefabService) attachComponentFromSpec(obj *engine.GameObject, spec eng
 			sl.Direction = [3]float32{v.X, v.Y, v.Z}
 		}
 		obj.AddComponent(sl)
+		return nil
+
+	case "DirectionalLight":
+		d := components.NewDirectionalLightComponent()
+		applyLightDetails(&d.LightBase, details)
+		if v, ok := detailVec3(details, "direction"); ok {
+			d.Direction = [3]float32{v.X, v.Y, v.Z}
+		}
+		obj.AddComponent(d)
 		return nil
 
 	case "Material":

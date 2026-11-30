@@ -211,12 +211,19 @@ var componentDocs = map[string]componentDoc{
 		Fields:      []string{"color, intensity, range, enabled, cast_shadows, inner_cone_angle, outer_cone_angle, direction"},
 		Methods:     []string{"SetColor(r,g,b)", "SetIntensity(v)", "SetRange(v)", "SetConeAngles(innerDeg,outerDeg)", "SetDirection(x,y,z)", "SetEnabled(bool)"},
 	},
+	"DirectionalLight": {
+		Name:        "DirectionalLight",
+		GoType:      "*components.DirectionalLightComponent",
+		Description: "Scene-wide directional key light.",
+		Fields:      []string{"color, intensity, enabled, direction"},
+		Methods:     []string{"SetColor(r,g,b)", "GetColor() -> r,g,b", "SetIntensity(v)", "GetIntensity() -> float", "SetDirection(x,y,z)", "GetDirection() -> x,y,z", "SetEnabled(bool)", "IsEnabled() -> bool"},
+	},
 	"Material": {
 		Name:        "Material",
 		GoType:      "*components.MaterialComponent",
 		Description: "Read-only view of a catalog material; drives tint, density, friction, and gameplay tags.",
-		Fields:      []string{"material_id, density, friction, fuel_value, roughness, metallic, display_name, tint, has_tint"},
-		Methods:     []string{"GetID() -> string", "GetDensity() -> float", "GetFriction() -> float", "GetFuelValue() -> float", "HasTag(tag) -> bool", "GetTint() -> r,g,b", "SetTint(r,g,b)", "ClearTint()"},
+		Fields:      []string{"material_id, density, friction, fuel_value, roughness, metallic, display_name, tint, has_tint, alpha, transmission, two_sided"},
+		Methods:     []string{"GetID() -> string", "GetDensity() -> float", "GetFriction() -> float", "GetFuelValue() -> float", "HasTag(tag) -> bool", "GetTint() -> r,g,b", "SetTint(r,g,b)", "SetAlpha(v)", "GetAlpha() -> float", "SetTwoSided(bool)", "ClearTint()"},
 	},
 }
 

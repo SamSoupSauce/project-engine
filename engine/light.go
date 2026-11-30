@@ -6,6 +6,7 @@ type LightKind uint8
 const (
 	LightKindPoint LightKind = iota
 	LightKindSpot
+	LightKindDirectional
 )
 
 // LightData is the renderer-facing snapshot of one dynamic light.

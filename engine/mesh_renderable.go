@@ -55,6 +55,9 @@ uniform vec3 uTint;
 uniform float uAmbient;
 uniform float uAlpha;
 uniform float uTransmission;
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform float uSunIntensity;
 uniform float uRoughness;
 uniform float uSpecular;
 
@@ -100,18 +103,19 @@ void main() {
         float d = length(toLight);
         if (d < 0.0001) { continue; }
         float dn = d / uPointRange[i];
-        // Point lights use a soft range window (no cutoff ring) and a strong
-        // near-field softening term: close surfaces are much dimmer, while the
-        // mid/far falloff is lifted slightly so lamps read as room light.
+        // Windowed quadratic attenuation: exact 1/(1+d^2) falloff with a soft
+        // range edge so the light does not end in a visible cutoff ring.
         float fade = 1.0 - smoothstep(0.80, 1.0, dn);
-        float nearSoften = 6.0 * pow(1.0 - clamp(dn, 0.0, 1.0), 2.0);
-        float attenuation = fade / (1.0 + 0.60 * dn * dn + nearSoften);
+        float attenuation = fade / (1.0 + d * d);
         vec3 L = toLight / d;
         lit += base * shade(N, V, L, uPointColor[i], uPointIntensity[i], attenuation);
         // Light that reaches the viewer through a thin translucent shade.
         float throughShade = max(dot(-N, L), 0.0);
         lit += base * uPointColor[i] * (uPointIntensity[i] * attenuation * uTransmission * throughShade * 0.85);
     }
+
+    // One scene-wide directional key light, if a DirectionalLight is registered.
+    lit += base * uSunColor * (uSunIntensity * max(dot(N, -uSunDir), 0.0));
 
     for (int i = 0; i < MAX_SPOT_LIGHTS; i++) {
         if (i >= uSpotCount) { break; }
@@ -454,6 +458,20 @@ func (m *MeshRenderable) uploadMaterialAndLights(lights []LightData, cameraPos V
 	m.GL.Uniform1fv(loc("uAmbient"), 1, &[]float32{defaultAmbientLight}[0])
 	m.GL.Uniform1fv(loc("uAlpha"), 1, &[]float32{alpha}[0])
 	m.GL.Uniform1fv(loc("uTransmission"), 1, &[]float32{m.Transmission}[0])
+	sunDir := [3]float32{0, -1, 0}
+	sunColor := [3]float32{0, 0, 0}
+	sunIntensity := float32(0)
+	for _, l := range lights {
+		if l.Enabled && l.Kind == LightKindDirectional && l.Intensity > 0 {
+			sunDir = [3]float32{l.Direction.X, l.Direction.Y, l.Direction.Z}
+			sunColor = [3]float32{l.Color.X, l.Color.Y, l.Color.Z}
+			sunIntensity = l.Intensity
+			break
+		}
+	}
+	m.GL.Uniform3fv(loc("uSunDir"), 1, &sunDir[0])
+	m.GL.Uniform3fv(loc("uSunColor"), 1, &sunColor[0])
+	m.GL.Uniform1fv(loc("uSunIntensity"), 1, &[]float32{sunIntensity}[0])
 	m.GL.Uniform1fv(loc("uRoughness"), 1, &[]float32{roughness}[0])
 	m.GL.Uniform1fv(loc("uSpecular"), 1, &[]float32{specular}[0])
 

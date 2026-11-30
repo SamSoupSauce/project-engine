@@ -53,3 +53,12 @@ Now that `kitchen_sink` instantiates props procedurally from Lua (Ticket 0036), 
 - Verified with `engine.capture_frame`: the frosted globe pendant shade is visible as a translucent, internally lit sphere; surrounding floor/wall fragments remain lit by the point light.
 - Regression tests cover prefab alpha/two-sided state and shader ambient/point uniforms; package tests pass.
 
+### Corridor, Stick Figure, and Ragdoll
+
+- Added a `Props` registration table in `scripts/scenes/kitchen_sink.lua`; corridor bay count and dimensions derive from `#Props`.
+- Added `scripts/lib/museum_corridor.lua`: floor, ceiling, side-wall, and end-cap blocks are instantiated from `museum/block`, each with a static Jolt collider. Removing one prop registration shrinks the corridor tile count from 38 to 34 for the current scene.
+- Added `scripts/player/stick_figure.lua`: a procedural Head/Torso/Upper+Lower Arms/Hands/Upper+Lower Legs/Feet hierarchy under the player, with first-person body hiding and visible arms ahead of the near clip plane.
+- Added `Player.Ragdoll()`: spawns dynamic Jolt parts with hinge constraints to the torso and disables the FPS walking tick.
+- The legacy TMX remains queryable but is hidden in the kitchen scene so the procedural corridor is the visible room shell.
+
+

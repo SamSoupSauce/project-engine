@@ -146,6 +146,13 @@ func buildComponentSummaryJSON(c engine.Component) componentSummaryJSON {
 			"outer_cone_angle": typed.OuterConeAngle,
 			"direction":        vec3JSON{X: typed.Direction[0], Y: typed.Direction[1], Z: typed.Direction[2]},
 		}
+	case *components.DirectionalLightComponent:
+		summary.Details = map[string]any{
+			"color":     vec3JSON{X: typed.Color[0], Y: typed.Color[1], Z: typed.Color[2]},
+			"intensity": typed.Intensity,
+			"enabled":   typed.Enabled,
+			"direction": vec3JSON{X: typed.Direction[0], Y: typed.Direction[1], Z: typed.Direction[2]},
+		}
 	case *components.MaterialComponent:
 		details := map[string]any{"material_id": typed.MaterialID}
 		if typed.Material != nil {
