@@ -14,13 +14,13 @@ local breakable = nil
 local PROPS = {
     { id = "rainbow_cube",       prefab = "showcase/rainbow_cube",       position = { -1.8, 0.95, 0.2 } },
     { id = "kitchen_toaster",    prefab = "showcase/kitchen_toaster",    position = { -0.4, 0.55, 0.5 } },
-    { id = "lamp_ceramic",       prefab = "showcase/lamp_ceramic",       position = { 0.9, 0.55, 0.5 } },
+    { id = "lamp_ceramic",       prefab = "showcase/lamp_ceramic",       position = { 0.9, 0.43, 0.5 } },
     { id = "nightstand_drawer",  prefab = "showcase/nightstand_drawer",  position = { 2.2, 0.55, 0.5 } },
     { id = "side_table_demo",    prefab = "furniture/side_table_01",     position = { 1.8, 0.0, -0.6 } },
     { id = "hinged_cabinet",     prefab = "furniture/cabinet_01",        position = { -2.4, 0.0, -0.2 } },
     { id = "breakable_assembly", prefab = "furniture/breakable_01",      position = { 2.5, 0.0, -0.8 } },
-    { id = "desk_lamp",          prefab = "props/lamp_parts/lamp_table_ceramic", position = { 1.35, 0.55, 0.5 } },
-    { id = "floor_lamp",         prefab = "props/lamp_parts/lamp_floor_steel",   position = { 3.45, 0.55, 0.5 } },
+    { id = "desk_lamp",          prefab = "props/lamp_parts/lamp_table_ceramic", position = { 1.35, 0.0, 0.5 } },
+    { id = "floor_lamp",         prefab = "props/lamp_parts/lamp_floor_steel",   position = { 3.45, 0.0, 0.5 } },
 }
 -- Resolve every registered prop into a uniform corridor bay. The table remains
 -- the single source of count/layout; removing an entry shrinks the hall.
@@ -121,6 +121,8 @@ local function spawn_desk_lamp()
         body = "lamp_table_ceramic",
         id = "desk_lamp",
         position = prop_position("desk_lamp"),
+        shade = "lamp_shade_linen_wide",
+        bulb = "lamp_bulb_e26_warm",
     })
     if desk_lamp ~= nil then
         desk_lamp:AddComponent("InteractiveComponent", "Desk Lamp", false)
@@ -168,7 +170,7 @@ function SpawnKitchenSink()
         sun:AddComponent("SunLight", {
             time_of_day = 9.0,
             time_scale = 0.05, -- 24h cycle in 8 real minutes
-            intensity = 0.72,
+            intensity = 2.0,
             color = { 1.0, 0.94, 0.82 },
             dawn_color = { 1.0, 0.52, 0.28 },
         })

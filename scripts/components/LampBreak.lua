@@ -131,12 +131,15 @@ function LampBreak:Init(owner)
     self.bulb = find_part(owner, self.bulb_id)
 end
 
-function LampBreak:spawn_part(prefab, id, source_world, half_x, half_y, half_z, mass)
+function LampBreak:spawn_part(prefab, id, source_world, half_x, half_y, half_z, mass, offset)
     if prefab == nil or prefab == "" or source_world == nil then return nil end
     local p = source_world.position or { x = 0, y = 0, z = 0 }
+    local dx = offset and offset.x or 0
+    local dy = offset and offset.y or 0
+    local dz = offset and offset.z or 0
     local obj = Engine.Instantiate(prefab, {
         id = id,
-        position = { p.x, p.y, p.z },
+        position = { p.x + dx, p.y + dy, p.z + dz },
     })
     if obj == nil then return nil end
 
@@ -188,11 +191,15 @@ function LampBreak:BreakTop()
         end
     end
 
+    -- Spawn the two halves with opposite lateral offsets and impulses.  The
+    -- socket positions alone are nearly coincident, so without this the shade
+    -- and bulb fall as one visual stack instead of separating.
     local shade_prop = self:spawn_part(
         self.shade_prefab,
         owner.id .. "_shade",
         shade_world,
-        0.20, 0.16, 0.20, 0.35
+        0.20, 0.16, 0.20, 0.35,
+        { x = 0.28, y = 0.03, z = 0.10 }
     )
     if shade_prop ~= nil and shade ~= nil then
         local src = shade:GetComponent("Material")
@@ -201,13 +208,19 @@ function LampBreak:BreakTop()
             local r, g, b = src:GetTint()
             dst:SetTint(r, g, b)
             if src.has_alpha then dst:SetAlpha(src:GetAlpha()) end
+            dst:SetEmissive(0)
+        end
+        local shade_body = shade_prop:GetComponent("RigidBody")
+        if shade_body ~= nil then
+            shade_body:SetVelocity(1.25, 0.30, 0.55)
         end
     end
     local bulb_prop = self:spawn_part(
         self.bulb_prefab,
         owner.id .. "_bulb",
         bulb_world,
-        0.06, 0.09, 0.06, 0.08
+        0.06, 0.09, 0.06, 0.08,
+        { x = -0.30, y = 0.0, z = -0.08 }
     )
 
     if bulb_prop ~= nil then
@@ -220,11 +233,15 @@ function LampBreak:BreakTop()
         if mat ~= nil then
             mat:SetEmissive(0)
         end
+        local bulb_renderable = bulb_prop:GetComponent("MeshRenderable")
+        if bulb_renderable ~= nil then
+            bulb_renderable:SetVisible(false)
+        end
         -- Give the detached bulb a downward nudge so it settles onto the
         -- nearest surface, then replace it with glass on the impact frame.
         local bulb_body = bulb_prop:GetComponent("RigidBody")
         if bulb_body ~= nil then
-            bulb_body:SetVelocity(0, -1.2, 0)
+            bulb_body:SetVelocity(-1.55, -1.35, 0.35)
         end
         bulb_prop:AddComponent("BulbBreak", {
             floor_y = 0.0,

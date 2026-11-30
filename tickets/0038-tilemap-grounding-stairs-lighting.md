@@ -83,3 +83,8 @@ The Lua FPS controller is functional, but movement is decoupled from actual envi
 - Added Lua `GameObject:CallHookTree(hookName, [filter_components], ...)` (alias `CallHookRecursive`) and Go `GameObject.WalkTree`.
 - `CallHookTree` walks the receiver and all descendants in pre-order. A `nil` filter dispatches on every node; otherwise only nodes with at least one component from the supplied list receive the hook.
 - Filters accept component-name strings, `ComponentClass` userdata, type tokens, and component instances; the return value is the number of hook handlers invoked.
+
+### Showcase lighting brightness
+
+- Raised the forward-pass ambient floor from `0.18` to `0.66`, the museum `SunLight` intensity from `0.72` to `2.0`, and the lamp point-light ranges/intensities so the corridor reads as a lit room rather than a black hallway.
+- The shade transmission lobe remains the source of the visible bulb halo; the hidden bulb mesh never contributes a hard silhouette.

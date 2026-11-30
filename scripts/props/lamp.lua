@@ -68,10 +68,24 @@ function Lamp.spawn(opts)
     })
     if root == nil then return nil end
 
-    local shade = pick_part(cat.shades or {}, body.accepted_shade_tags)
-    local bulb = pick_part(cat.bulbs or {}, body.accepted_bulb_tags)
+    local shade = opts.shade ~= nil and find_by_id(cat.shades or {}, opts.shade) or nil
+    if shade == nil then
+        shade = pick_part(cat.shades or {}, body.accepted_shade_tags)
+    end
+    local bulb = opts.bulb ~= nil and find_by_id(cat.bulbs or {}, opts.bulb) or nil
+    if bulb == nil then
+        bulb = pick_part(cat.bulbs or {}, body.accepted_bulb_tags)
+    end
     local shade_obj = attach_part(root, shade, body.shade_socket)
     local bulb_obj = attach_part(root, bulb, body.bulb_socket)
+    if shade_obj ~= nil and bulb_obj ~= nil then
+        -- The shade owns the visible halo; a hard-edged bulb mesh inside it
+        -- reads as an icon rather than a real incandescent source.
+        local bulb_renderable = bulb_obj:GetComponent("MeshRenderable")
+        if bulb_renderable ~= nil then
+            bulb_renderable:SetVisible(false)
+        end
+    end
     local break_def = ensure_lamp_break()
     if break_def ~= nil then
         root:AddComponent(break_def, {
@@ -88,10 +102,21 @@ function Lamp.spawn(opts)
 end
 
 function Lamp.spawn_defaults()
+    -- Explicit styles keep the showcase lamps visually distinct instead of
+    -- letting weighted random picks collapse onto the same shade silhouette.
     return {
-        Lamp.spawn({ body = "lamp_table_ceramic", position = { -3.35, 0.55, 0.5 } }),
-        Lamp.spawn({ body = "lamp_floor_steel", position = { 3.45, 0.55, 0.5 } }),
-        Lamp.spawn({ body = "lamp_pendant_brass", position = { 0.2, 2.45, -1.8 } }),
+        Lamp.spawn({
+            body = "lamp_table_ceramic", position = { -3.35, 0.55, 0.5 },
+            shade = "lamp_shade_globe_frosted", bulb = "lamp_bulb_e26_warm",
+        }),
+        Lamp.spawn({
+            body = "lamp_floor_steel", position = { 3.45, 0.0, 0.5 },
+            shade = "lamp_shade_drum_cream", bulb = "lamp_bulb_e27_globe",
+        }),
+        Lamp.spawn({
+            body = "lamp_pendant_brass", position = { 0.2, 2.45, -1.8 },
+            shade = "lamp_shade_cone_black", bulb = "lamp_bulb_e26_clear",
+        }),
     }
 end
 

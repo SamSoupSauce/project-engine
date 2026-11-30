@@ -37,6 +37,18 @@ func TestLampBreakTopSeparatesShadeAndBulbAndTurnsBulbOff(t *testing.T) {
 		assert(breaker ~= nil, "LampBreak component missing")
 		assert(breaker:BreakTop() == true, "BreakTop failed")
 		assert(breaker.broken == true, "breaker not marked broken")
+		local shade = Engine.FindGameObject(lamp_body.id .. "_shade")
+		local bulb = Engine.FindGameObject(lamp_body.id .. "_bulb")
+		local st = shade:GetComponent("Transform")
+		local bt = bulb:GetComponent("Transform")
+		local sx, sy, sz = st:GetPosition()
+		local bx, by, bz = bt:GetPosition()
+		assert(math.abs(sx - bx) > 0.30, "shade and bulb did not separate")
+		local sr = shade:GetComponent("RigidBody")
+		local br = bulb:GetComponent("RigidBody")
+		local svx = sr:GetVelocity()
+		local bvx = br:GetVelocity()
+		assert(svx * bvx < 0, "shade and bulb impulses must point apart")
 	`); err != nil {
 		t.Fatalf("break lua error: %v", err)
 	}
@@ -47,6 +59,13 @@ func TestLampBreakTopSeparatesShadeAndBulbAndTurnsBulbOff(t *testing.T) {
 	for _, child := range oldChildren {
 		if child.Active {
 			t.Errorf("old child %q still active after replacement", child.ID)
+		}
+	}
+	for _, child := range oldChildren {
+		if light, ok := child.GetComponent(componentReflectType("PointLight")).(*components.PointLightComponent); ok && light != nil {
+			if light.Enabled || light.Intensity != 0 {
+				t.Errorf("original disconnected bulb light still on: enabled=%v intensity=%v", light.Enabled, light.Intensity)
+			}
 		}
 	}
 

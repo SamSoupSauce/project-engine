@@ -18,7 +18,7 @@ var (
 	ErrMeshNotLoaded = errors.New("renderable: MeshComponent has no loaded GLTF/GLB asset")
 )
 
-const defaultAmbientLight float32 = 0.18
+const defaultAmbientLight float32 = 0.66
 
 const meshVertShaderSrc = `#version 330 core
 layout (location = 0) in vec3 aPos;

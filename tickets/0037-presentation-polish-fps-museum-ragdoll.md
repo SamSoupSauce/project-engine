@@ -76,3 +76,11 @@ Now that `kitchen_sink` instantiates props procedurally from Lua (Ticket 0036), 
 - The detached shade and bulb are spawned as separate scene-root props with their own dynamic `RigidBody` components; they are no longer children of the lamp body.
 - The detached bulb carries `BulbBreak`; on first surface impact it is replaced by lightweight physical `glass_fragment` props using the `glass` material.
 - Regression coverage: `TestLampBreakTopSeparatesShadeAndBulbAndTurnsBulbOff` verifies light-off state, separate props, and bulb-to-glass replacement.
+
+### Lamp showcase visual pass
+
+- Default showcase lamps now use explicit, distinct shade styles instead of independent weighted picks: frosted globe (table), cream drum (floor), black cone (pendant), and wide linen (desk).
+- The steel floor lamp body is grounded at `y = 0` (its mesh origin is the base); the legacy ceramic lamp registration was also lowered so it no longer floats.
+- Bulb meshes are hidden after assembly. The warm transmission/halo on the shade is now the only visible light source; detached bulbs stay hidden and their point lights are disabled immediately.
+- Broken lamp tops receive opposite lateral offsets and impulses, so the shade and bulb become visibly separate props instead of falling as one stack.
+- Regression coverage: `TestLampShowcaseGroundsFloorLampVariesShadesAndHidesBulbs` and the updated `TestLampBreakTopSeparatesShadeAndBulbAndTurnsBulbOff`.
