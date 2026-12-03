@@ -36,6 +36,13 @@ Now that `kitchen_sink` instantiates props procedurally from Lua (Ticket 0036), 
 - The reticle is four white ticks around a small center dot, with a dark outline pass for readability against bright walls. It is drawn in the ImGui foreground pass and is hidden again when the cursor is released.
 - The controller's existing `hud_crosshair` HUD object is kept as the scene-space reticle anchor; the overlay path guarantees the center cross remains visible in the running demo.
 
+### Lamp interaction and subtree selection
+
+- Added `scripts/components/LampInteract.lua`, shared by every procedural lamp body and both ceramic lamp prefabs. Its `Interact(target, actor)` hook accepts `"default"` or `"toggle"` and switches every `PointLight`/`SpotLight` in the lamp subtree while preserving each light's original intensity.
+- Every lamp root now owns an `InteractiveComponent` with the `Interact` default verb; the Lua dispatcher passes the interaction target string and the player GameObject. `InteractionController.Actor` resolves the scene's `player` object.
+- Fixed the demo input path so `E` press/release is routed through `InteractionController` (press starts the tap, release executes the default verb) instead of the old drawer-only shortcut that bypassed lamp interaction.
+- Added `InteractiveComponent.SetHighlightWholeTree`/`HighlightWholeTree`; lamps enable it so hovering any part outlines every `Renderable`/`MeshRenderable` in the entire lamp, and looking away clears the whole set. Non-compound props retain the previous single-part hover behavior.
+
 ## Verification & Invariants
 - `./bin/project-engine.exe --headless --scene=kitchen_sink --ticks=120` must exit 0 with zero panics.
 - Automated tests verifying:

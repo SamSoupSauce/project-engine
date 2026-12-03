@@ -287,6 +287,9 @@ func runDemo(ctx context.Context, opts demoServerOptions) error {
 	defer bridge.Close()
 	bridge.SetWorkspacePaths(paths)
 	bridge.BindScene(scene.BaseScene)
+	if scene.interactionCtrl != nil {
+		bridge.BindInteractionController(scene.interactionCtrl)
+	}
 	if opts.TileMap != "" {
 		paths.TileMapPath = opts.TileMap
 		bridge.SetWorkspacePaths(paths)
@@ -428,6 +431,20 @@ func runDemo(ctx context.Context, opts demoServerOptions) error {
 		}
 		overlay.OnGameKey = func(key glfw.Key, _ int, action glfw.Action, _ glfw.ModifierKey) {
 			bridge.DispatchInputKey(glfwKeyName(key), glfwActionName(action))
+			// E is the FPS interaction button: press starts the tap timer and
+			// release executes the hovered InteractiveComponent's verb. The
+			// old drawer-only shortcut bypassed the lamp/context interaction
+			// path entirely.
+			if key == glfw.KeyE && scene != nil && scene.interactionCtrl != nil {
+				switch action {
+				case glfw.Press:
+					scene.interactionCtrl.OnInteractPressed()
+				case glfw.Release:
+					if _, err := scene.interactionCtrl.OnInteractReleased(scene.interactionCameraPose()); err != nil {
+						console.Print(fmt.Sprintf("[Interaction] %v", err), luabridge.LineError)
+					}
+				}
+			}
 			if action != glfw.Press {
 				return
 			}
@@ -440,8 +457,6 @@ func runDemo(ctx context.Context, opts demoServerOptions) error {
 				} else {
 					glCtx.LockCursor()
 				}
-			case glfw.KeyE:
-				handleDrawerInteract(scene)
 			case glfw.KeyGraveAccent:
 				console.Toggle()
 				if console.IsOpen && glCtx.CursorLocked {

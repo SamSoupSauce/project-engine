@@ -165,6 +165,8 @@ var componentDocs = map[string]componentDoc{
 		Methods: []string{
 			"SetEnabled(bool) / IsEnabled() -> bool",
 			"SetDisplayName(name) / GetDisplayName() -> string",
+			"SetHighlightWholeTree(bool) (lamp and other compound-prop subtree outlines)",
+			"IsHighlightWholeTree() -> bool",
 			"SetHighlightTint(r, g, b, [a])",
 			"SetDefaultVerb(verbID, label, [luaHook])",
 			"AddContextVerb(verbID, label, luaHook)",

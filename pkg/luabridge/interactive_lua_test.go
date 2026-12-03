@@ -102,3 +102,66 @@ r:SetOutlineColor(0.1, 0.8, 1.0, 1.0)
 		t.Fatalf("expected last_verb_label='Hack Lock', got %q", got)
 	}
 }
+
+func TestLuaInteractHookReceivesTargetAndActor(t *testing.T) {
+	b := NewLuaBridge()
+	defer b.Close()
+
+	world, err := spatial.NewPhysicsWorld(spatial.DefaultPhysicsWorldConfig())
+	if err != nil {
+		t.Fatalf("NewPhysicsWorld failed: %v", err)
+	}
+	defer world.Destroy()
+
+	scene := engine.NewBaseScene("lua_lamp_interact")
+	lamp := engine.NewGameObject("lamp_test", "Test Lamp")
+	lamp.EnsureTransform().SetPosition(engine.NewVector3(0, 1, -3))
+	scene.AddObject(lamp)
+	actor := engine.NewGameObject("player_test", "Player")
+
+	pushGameObject(b.L, lamp)
+	b.L.SetGlobal("lamp", b.L.Get(-1))
+	b.L.Pop(1)
+	pushGameObject(b.L, actor)
+	b.L.SetGlobal("actor", b.L.Get(-1))
+	b.L.Pop(1)
+
+	script := `
+interact_calls = 0
+interact_target = ""
+interact_actor = ""
+
+TestInteract = Component("TestInteract", {}, { Interact = { "string", "GameObject" } })
+function TestInteract:Interact(target, actor)
+	interact_calls = interact_calls + 1
+	interact_target = target
+	interact_actor = actor and actor.id or "<nil>"
+end
+
+local ic = lamp:AddInteractive("Test Lamp", false)
+ic:SetDefaultVerb(InteractionVerb.ToggleState, "Toggle Lamp", "Interact")
+lamp:AddComponent(TestInteract, {})
+`
+	if err := b.L.DoString(script); err != nil {
+		t.Fatalf("Lua script failed: %v", err)
+	}
+
+	ctrl := interaction.NewController(world, scene)
+	ctrl.Actor = actor
+	b.BindInteractionController(ctrl)
+	ctrl.SetHoverTargetDirectly(lamp)
+	ctrl.OnInteractPressed()
+	res, err := ctrl.OnInteractReleased(interaction.CameraPose{Origin: engine.NewVector3(0, 1, 0), Forward: engine.NewVector3(0, 0, -1)})
+	if err != nil || !res.Executed {
+		t.Fatalf("expected Interact dispatch, got res=%+v err=%v", res, err)
+	}
+	if got := b.L.GetGlobal("interact_calls").String(); got != "1" {
+		t.Fatalf("expected one Interact call, got %s", got)
+	}
+	if got := b.L.GetGlobal("interact_target").String(); got != "toggle" {
+		t.Fatalf("expected target 'toggle', got %q", got)
+	}
+	if got := b.L.GetGlobal("interact_actor").String(); got != "player_test" {
+		t.Fatalf("expected actor player_test, got %q", got)
+	}
+}

@@ -156,3 +156,38 @@ func TestInteractiveHoverTargetsOnlyTheHitChild(t *testing.T) {
 		t.Fatal("expected the hit drawer outline to clear")
 	}
 }
+
+func TestInteractiveHoverWholeTreeOutlinesEveryLampRenderable(t *testing.T) {
+	root := engine.NewGameObject("lamp_whole", "Lamp")
+	rootRend := engine.NewRenderable("lamp_body", "metal")
+	root.AddComponent(rootRend)
+	shade := engine.NewGameObject("shade", "Shade")
+	shadeRend := engine.NewRenderable("shade_mesh", "fabric")
+	shade.AddComponent(shadeRend)
+	root.AddChild(shade)
+	bulb := engine.NewGameObject("bulb", "Bulb")
+	bulbRend := engine.NewRenderable("bulb_mesh", "glass")
+	bulb.AddComponent(bulbRend)
+	shade.AddChild(bulb)
+
+	ic := NewInteractiveComponent("Lamp", false)
+	ic.HighlightWholeTree = true
+	root.AddComponent(ic)
+
+	ic.SetHoveredTarget(shade, true)
+	for name, rend := range map[string]*engine.Renderable{
+		"root": rootRend, "shade": shadeRend, "bulb": bulbRend,
+	} {
+		if !rend.IsOutlined() {
+			t.Fatalf("expected %s Renderable outlined for whole-tree lamp hover", name)
+		}
+	}
+	ic.SetHoveredTarget(shade, false)
+	for name, rend := range map[string]*engine.Renderable{
+		"root": rootRend, "shade": shadeRend, "bulb": bulbRend,
+	} {
+		if rend.IsOutlined() {
+			t.Fatalf("expected %s Renderable cleared when lamp hover ends", name)
+		}
+	}
+}

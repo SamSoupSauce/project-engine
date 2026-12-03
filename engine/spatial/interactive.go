@@ -28,7 +28,11 @@ type InteractionOption struct {
 	Verb    VerbID
 	Label   string
 	LuaHook string // Optional Lua global/hook function name (e.g. "on_open_cabinet")
-	IsHold  bool   // True for secondary verbs presented in the hold context menu
+	// Target is the optional string passed to a component's Interact hook.
+	// Empty means the dispatcher derives "toggle" for a ToggleState verb and
+	// "default" for every other verb.
+	Target string
+	IsHold bool // True for secondary verbs presented in the hold context menu
 	// HitPart is the concrete child object under the reticle for the current
 	// hover, when it differs from the interactive owner (e.g. top/bottom drawer).
 	HitPart *engine.GameObject
@@ -51,8 +55,11 @@ type InteractiveComponent struct {
 	Held    bool
 	Body    *RigidBody
 
-	// outlineTarget is the specific object currently carrying the hover outline.
-	outlineTarget *engine.GameObject
+	// HighlightWholeTree makes a compound prop (a lamp) outline every Renderable
+	// in its subtree instead of only the concrete child under the reticle.
+	HighlightWholeTree bool
+	// outlineTargets are the concrete objects currently carrying the hover outline.
+	outlineTargets []*engine.GameObject
 }
 
 // NewInteractiveComponent creates an enabled InteractiveComponent with default highlight styling.
@@ -210,18 +217,41 @@ func (ic *InteractiveComponent) SetHoveredTarget(target *engine.GameObject, hove
 		width = engine.DefaultOutlineGain
 	}
 
-	// Clear whatever was highlighted before this hover target.
-	if ic.outlineTarget != nil {
-		applyOutlineToObject(ic.outlineTarget, false, tint, width)
-		ic.outlineTarget = nil
+	// Clear every renderable touched by the previous hover. A lamp highlight
+	// covers the entire child tree, so this must be a list rather than one mesh.
+	for _, old := range ic.outlineTargets {
+		applyOutlineToObject(old, false, tint, width)
 	}
+	ic.outlineTargets = ic.outlineTargets[:0]
 	if !hovered {
 		// Also clear a direct SetHovered(false) on a target that was not tracked.
 		applyOutlineToObject(target, false, tint, width)
 		return
 	}
-	ic.outlineTarget = target
-	applyOutlineToObject(target, true, tint, width)
+
+	root := target
+	if ic.HighlightWholeTree {
+		root = ic.Owner
+	}
+	ic.collectOutlineTargets(root)
+	for _, obj := range ic.outlineTargets {
+		applyOutlineToObject(obj, true, tint, width)
+	}
+}
+
+// collectOutlineTargets walks a prop subtree and records every object that has
+// a 2D/3D Renderable or MeshRenderable. It is used for compound props such as
+// lamps, where selecting any part should outline the whole assembly.
+func (ic *InteractiveComponent) collectOutlineTargets(obj *engine.GameObject) {
+	if obj == nil {
+		return
+	}
+	if obj.GetMeshRenderable() != nil || obj.GetComponent(reflect.TypeOf((*engine.Renderable)(nil))) != nil {
+		ic.outlineTargets = append(ic.outlineTargets, obj)
+	}
+	for _, child := range obj.Children {
+		ic.collectOutlineTargets(child)
+	}
 }
 
 func floatToColorByte(v float32) uint8 {

@@ -36,6 +36,14 @@ local function ensure_lamp_break()
     return nil
 end
 
+local function ensure_lamp_interact()
+    if LampInteract ~= nil then return LampInteract end
+    local path = workspace_paths().scripts .. "/components/LampInteract.lua"
+    local ok = pcall(dofile, path)
+    if ok and LampInteract ~= nil then return LampInteract end
+    return nil
+end
+
 local function attach_ceiling_swing(root)
     if root == nil then return nil end
     local p = root:GetWorldTransform().position
@@ -135,6 +143,14 @@ function Lamp.spawn(opts)
             shade_id = shade ~= nil and shade.id or "",
             bulb_id = bulb ~= nil and bulb.id or "",
         })
+    end
+    local ic = root:GetComponent("InteractiveComponent")
+    if ic == nil then
+        ic = root:AddComponent("InteractiveComponent", body.display_name or body.id or "Lamp", false)
+    end
+    local interact_def = ensure_lamp_interact()
+    if interact_def ~= nil then
+        root:AddComponent(interact_def, {})
     end
     if body.mount == "ceiling" then
         attach_ceiling_swing(root)

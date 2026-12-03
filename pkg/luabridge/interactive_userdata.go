@@ -67,6 +67,16 @@ func interactiveMethods() map[string]lua.LGFunction {
 			L.Push(lua.LString(ic.DisplayName))
 			return 1
 		},
+		"SetHighlightWholeTree": func(L *lua.LState) int {
+			ic := checkInteractive(L, 1)
+			ic.HighlightWholeTree = L.CheckBool(2)
+			return 0
+		},
+		"IsHighlightWholeTree": func(L *lua.LState) int {
+			ic := checkInteractive(L, 1)
+			L.Push(lua.LBool(ic.HighlightWholeTree))
+			return 1
+		},
 		"SetHighlightTint": func(L *lua.LState) int {
 			ic := checkInteractive(L, 1)
 			ic.HighlightTint = [4]float32{
@@ -116,13 +126,29 @@ func interactiveMethods() map[string]lua.LGFunction {
 	}
 }
 
-// NewInteractionDispatcher builds a LuaVerbDispatcher bound to this LuaBridge LState.
+// NewInteractionDispatcher builds a LuaVerbDispatcher bound to this LuaBridge
+// LState. It has no actor context; BindInteractionController supplies the
+// controller (and therefore its player actor) for live interactions.
 func (b *LuaBridge) NewInteractionDispatcher() interaction.LuaVerbDispatcher {
+	return b.newInteractionDispatcher(nil)
+}
+
+// newInteractionDispatcher builds the callback used by Controller. The actor
+// is resolved from the controller so target Interact hooks receive the player
+// GameObject without changing the public dispatcher signature.
+func (b *LuaBridge) newInteractionDispatcher(ctrl *interaction.Controller) interaction.LuaVerbDispatcher {
 	return func(target *engine.GameObject, option spatial.InteractionOption) error {
 		if b == nil || b.L == nil {
 			return fmt.Errorf("luabridge: nil LuaState for interaction verb dispatch")
 		}
 		hookName := option.LuaHook
+		if hookName == "Interact" || (hookName == "" && option.Verb == spatial.VerbToggleState) {
+			var actor *engine.GameObject
+			if ctrl != nil {
+				actor = ctrl.Actor
+			}
+			return b.dispatchInteract(target, option, actor)
+		}
 		if hookName == "" {
 			return nil
 		}
@@ -134,8 +160,8 @@ func (b *LuaBridge) NewInteractionDispatcher() interaction.LuaVerbDispatcher {
 		pushGameObject(b.L, target)
 		ud := b.L.Get(-1)
 		b.L.Pop(1)
-		// The third argument is the concrete hit part id (top/bottom drawer)
-		// when one exists; otherwise preserve the historical verb id argument.
+		// Preserve the historical global-hook contract for non-Interact hooks:
+		// (self, label, hit_part_or_verb).
 		var partArg lua.LValue = lua.LNumber(option.Verb)
 		if option.HitPart != nil {
 			id := option.HitPart.ID
@@ -154,12 +180,55 @@ func (b *LuaBridge) NewInteractionDispatcher() interaction.LuaVerbDispatcher {
 	}
 }
 
+// dispatchInteract invokes a target component's Interact hook. Component hooks
+// use (self, targetString, actor); a legacy global Interact function is used as
+// a fallback with the same logical arguments. The target string is "toggle" for
+// state toggles and "default" otherwise, unless the option explicitly sets one.
+func (b *LuaBridge) dispatchInteract(target *engine.GameObject, option spatial.InteractionOption, actor *engine.GameObject) error {
+	if target == nil {
+		return nil
+	}
+	targetName := option.Target
+	if targetName == "" {
+		if option.Verb == spatial.VerbToggleState {
+			targetName = "toggle"
+		} else {
+			targetName = "default"
+		}
+	}
+
+	b.stateMu.Lock()
+	defer b.stateMu.Unlock()
+
+	args := []lua.LValue{
+		lua.LString(targetName),
+		gameObjectArg(b.L, actor),
+	}
+	if count, err := b.callObjectHook(b.L, target, "Interact", args); err != nil {
+		return err
+	} else if count > 0 {
+		return nil
+	}
+
+	// Backwards-compatible global hook form used by scene scripts.
+	fn, ok := b.L.GetGlobal("Interact").(*lua.LFunction)
+	if !ok || fn == nil {
+		return nil
+	}
+	self := gameObjectArg(b.L, target)
+	return b.L.CallByParam(lua.P{
+		Fn:      fn,
+		NRet:    0,
+		Protect: true,
+	}, self, args[0], args[1])
+}
+
 // BindInteractionController wires this LuaBridge as the Lua verb callback dispatcher for ctrl.
 func (b *LuaBridge) BindInteractionController(ctrl *interaction.Controller) {
 	if b == nil || ctrl == nil {
 		return
 	}
-	ctrl.OnLuaVerb = b.NewInteractionDispatcher()
+	ctrl.OnLuaVerb = b.newInteractionDispatcher(ctrl)
 }
 
 func pushInteractive(L *lua.LState, ic *spatial.InteractiveComponent) {

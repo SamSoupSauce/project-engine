@@ -124,9 +124,8 @@ local function spawn_desk_lamp()
         shade = "lamp_shade_linen_wide",
         bulb = "lamp_bulb_e26_warm",
     })
-    if desk_lamp ~= nil then
-        desk_lamp:AddComponent("InteractiveComponent", "Desk Lamp", false)
-    end
+    -- Lamp.spawn attaches the shared LampInteract component (and its
+    -- InteractiveComponent) for every body style, including this desk lamp.
     return desk_lamp
 end
 

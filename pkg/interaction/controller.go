@@ -75,6 +75,10 @@ type Controller struct {
 	CollisionMask          uint16
 	Clock                  float64
 	DismissMenuOnHoverLoss bool
+	// Actor is the player/GameObject credited with interactions. It is passed
+	// to a target's Interact hook and is lazily resolved from the scene when
+	// the controller first runs.
+	Actor *engine.GameObject
 
 	OnLuaVerb      LuaVerbDispatcher
 	OnVerbExecuted func(target *engine.GameObject, option spatial.InteractionOption)
@@ -105,6 +109,13 @@ func (c *Controller) Update(cam CameraPose, dt float32) InteractionResult {
 	}
 	if dt > 0 {
 		c.Clock += float64(dt)
+	}
+	if c.Actor == nil && c.Scene != nil {
+		if finder, ok := c.Scene.(interface {
+			FindByID(string) *engine.GameObject
+		}); ok {
+			c.Actor = finder.FindByID("player")
+		}
 	}
 
 	if c.State.ActiveHeldProp != nil && c.World != nil {

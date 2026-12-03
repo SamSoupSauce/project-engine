@@ -279,11 +279,15 @@ func (s *KitchenSinkDemoScene) Update(dt float32) {
 	s.updateInteractionHover(dt)
 }
 
-// updateInteractionHover raycasts from the active camera and applies the
-// InteractiveComponent hover highlight to the object under the reticle.
-func (s *KitchenSinkDemoScene) updateInteractionHover(dt float32) {
-	if s.interactionCtrl == nil || s.Camera.Fovy <= 0 {
-		return
+// interactionCameraPose returns the camera ray and viewport used by hover and
+// tap interactions. Keep it in one place so E press/release and Update agree.
+func (s *KitchenSinkDemoScene) interactionCameraPose() interaction.CameraPose {
+	if s == nil {
+		return interaction.CameraPose{}
+	}
+	pose := interaction.CameraPose{
+		Origin:  s.Camera.Position,
+		Forward: engine.NewVector3(0, 0, -1),
 	}
 	dir := engine.NewVector3(
 		s.Camera.Target.X-s.Camera.Position.X,
@@ -291,25 +295,28 @@ func (s *KitchenSinkDemoScene) updateInteractionHover(dt float32) {
 		s.Camera.Target.Z-s.Camera.Position.Z,
 	)
 	length := float32(math.Sqrt(float64(dir.X*dir.X + dir.Y*dir.Y + dir.Z*dir.Z)))
-	if length < 1e-6 {
-		return
+	if length > 1e-6 {
+		pose.Forward = engine.NewVector3(dir.X/length, dir.Y/length, dir.Z/length)
 	}
-	dir = engine.NewVector3(dir.X/length, dir.Y/length, dir.Z/length)
-	viewportW, viewportH := float32(1280), float32(720)
+	pose.ViewportW, pose.ViewportH = float32(1280), float32(720)
 	if s.glCtx != nil {
 		if s.glCtx.FramebufferW > 0 {
-			viewportW = float32(s.glCtx.FramebufferW)
+			pose.ViewportW = float32(s.glCtx.FramebufferW)
 		}
 		if s.glCtx.FramebufferH > 0 {
-			viewportH = float32(s.glCtx.FramebufferH)
+			pose.ViewportH = float32(s.glCtx.FramebufferH)
 		}
 	}
-	s.interactionCtrl.Update(interaction.CameraPose{
-		Origin:    s.Camera.Position,
-		Forward:   dir,
-		ViewportW: viewportW,
-		ViewportH: viewportH,
-	}, dt)
+	return pose
+}
+
+// updateInteractionHover raycasts from the active camera and applies the
+// InteractiveComponent hover highlight to the object under the reticle.
+func (s *KitchenSinkDemoScene) updateInteractionHover(dt float32) {
+	if s.interactionCtrl == nil || s.Camera.Fovy <= 0 {
+		return
+	}
+	s.interactionCtrl.Update(s.interactionCameraPose(), dt)
 }
 
 func (s *KitchenSinkDemoScene) Draw3D() {
