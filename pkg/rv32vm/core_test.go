@@ -475,3 +475,19 @@ func runProgramWithISA(t *testing.T, bus *MemoryBus, flags ISAFlags, words []uin
 	}
 	return core
 }
+
+func TestHaltOnTrapFalseVectorsFetchFault(t *testing.T) {
+	bus := NewMemoryBus()
+	bus.Flash = make([]byte, 128)
+	writeWords(bus.Flash, 0x20, []uint32{0x00100073})
+	core := NewCoreRV32VM(bus)
+	core.HaltOnTrap = false
+	core.MTVec = bus.FlashBase + 0x20
+	core.PC = bus.FlashBase + 2
+	if err := core.StepCycles(1); err != nil {
+		t.Fatalf("fetch trap should vector without error: %v", err)
+	}
+	if core.PC != core.MTVec || core.MEPC != bus.FlashBase+2 || core.MCause != CauseInstructionAddressMisaligned {
+		t.Fatalf("PC=0x%08x MEPC=0x%08x MCause=%d", core.PC, core.MEPC, core.MCause)
+	}
+}

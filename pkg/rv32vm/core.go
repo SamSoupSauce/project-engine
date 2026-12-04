@@ -1,6 +1,7 @@
 package rv32vm
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"math/bits"
@@ -146,33 +147,42 @@ func (c *CoreRV32VM) anyIRQPending() bool {
 	return false
 }
 
+var errTrapVector = errors.New("rv32: trap vectored")
+
+func (c *CoreRV32VM) fetchTrap(cause uint32, pc, inst, addr uint32, detail string) error {
+	if err := c.trap(cause, pc, inst, addr, detail); err != nil {
+		return err
+	}
+	return errTrapVector
+}
+
 func (c *CoreRV32VM) fetchInstruction(pc uint32) (uint32, uint32, error) {
 	if c.ISAFlags.ExtC {
 		if pc&1 != 0 {
-			return 0, 0, c.trap(CauseInstructionAddressMisaligned, pc, 0, pc, "odd PC with C enabled")
+			return 0, 0, c.fetchTrap(CauseInstructionAddressMisaligned, pc, 0, pc, "odd PC with C enabled")
 		}
 		lo, err := c.Bus.Read16(pc)
 		if err != nil {
-			return 0, 0, c.trap(CauseInstructionAccessFault, pc, 0, pc, err.Error())
+			return 0, 0, c.fetchTrap(CauseInstructionAccessFault, pc, 0, pc, err.Error())
 		}
 		if lo&3 != 3 {
 			return uint32(lo), 2, nil
 		}
 		hi, err := c.Bus.Read16(pc + 2)
 		if err != nil {
-			return 0, 0, c.trap(CauseInstructionAccessFault, pc, 0, pc, err.Error())
+			return 0, 0, c.fetchTrap(CauseInstructionAccessFault, pc, 0, pc, err.Error())
 		}
 		return uint32(lo) | uint32(hi)<<16, 4, nil
 	}
 	if pc&3 != 0 {
-		return 0, 0, c.trap(CauseInstructionAddressMisaligned, pc, 0, pc, "unaligned PC with C disabled")
+		return 0, 0, c.fetchTrap(CauseInstructionAddressMisaligned, pc, 0, pc, "unaligned PC with C disabled")
 	}
 	inst, err := c.Bus.Read32(pc)
 	if err != nil {
-		return 0, 0, c.trap(CauseInstructionAccessFault, pc, 0, pc, err.Error())
+		return 0, 0, c.fetchTrap(CauseInstructionAccessFault, pc, 0, pc, err.Error())
 	}
 	if inst&3 != 3 {
-		return 0, 0, c.trap(CauseIllegalInstruction, pc, inst, 0, "compressed instruction with C disabled")
+		return 0, 0, c.fetchTrap(CauseIllegalInstruction, pc, inst, 0, "compressed instruction with C disabled")
 	}
 	return inst, 4, nil
 }
@@ -182,6 +192,9 @@ func (c *CoreRV32VM) stepOne() (bool, error) {
 	pc := c.PC
 	inst, size, err := c.fetchInstruction(pc)
 	if err != nil {
+		if errors.Is(err, errTrapVector) {
+			return false, nil
+		}
 		return false, err
 	}
 	rawWord := inst
