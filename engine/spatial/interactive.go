@@ -192,6 +192,10 @@ func (ic *InteractiveComponent) SetHoveredTarget(target *engine.GameObject, hove
 	if ic == nil {
 		return
 	}
+	if proxy := FindInteractableProxy(target); proxy != nil {
+		ic.SetHoveredProxy(proxy, hovered)
+		return
+	}
 	ic.HoveredProxy = nil
 	if !ic.Enabled {
 		hovered = false
