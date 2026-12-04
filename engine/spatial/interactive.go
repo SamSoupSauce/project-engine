@@ -249,7 +249,11 @@ func (ic *InteractiveComponent) SetHoveredTarget(target *engine.GameObject, hove
 // notified that it has focus, but only proxy owners whose HighlightOnFocus flag
 // is true participate in the outline. All sibling/descendant proxies pointing
 // at the same governing target are considered together.
-func (ic *InteractiveComponent) SetHoveredProxy(proxy *InteractableProxy, hovered bool) {
+func (ic *InteractiveComponent) SetHoveredProxy(proxy *InteractableProxy, hoverFlags ...bool) {
+	hovered := true
+	if len(hoverFlags) > 0 {
+		hovered = hoverFlags[0]
+	}
 	if ic == nil {
 		return
 	}
@@ -451,7 +455,7 @@ type InteractiveHitResult struct {
 // ResolveInteractiveHit resolves the interactive owner, component, concrete hit
 // part, and optional forwarding proxy for a raycast hit.
 func ResolveInteractiveHit(world *PhysicsWorld, scene engine.Scene, hit engine.RaycastHit) InteractiveHitResult {
-	if !hit.Hit {
+	if !hit.Hit && hit.BodyID == "" {
 		return InteractiveHitResult{}
 	}
 
