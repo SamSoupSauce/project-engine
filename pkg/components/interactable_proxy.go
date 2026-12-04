@@ -18,3 +18,11 @@ func NewInteractableProxy(args ...any) *InteractableProxy {
 func FindInteractableProxy(obj *engine.GameObject) *InteractableProxy {
 	return spatial.FindInteractableProxy(obj)
 }
+
+func NewInteractContext(initiator, hit *engine.GameObject, point, normal engine.Vector3) InteractContext {
+	return spatial.NewInteractContext(initiator, hit, point, normal)
+}
+
+func FindProxiesForTarget(root *engine.GameObject, reference *InteractableProxy) []*InteractableProxy {
+	return spatial.FindProxiesForTarget(root, reference)
+}

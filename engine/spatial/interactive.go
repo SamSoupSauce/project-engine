@@ -438,7 +438,6 @@ func ResolveInteractiveFromHit(world *PhysicsWorld, scene engine.Scene, hit engi
 	return owner, ic
 }
 
-// ResolveInteractiveHitTargets resolves three things: the GameObject that owns
 // InteractiveHitResult is the detailed result of resolving a physics hit.
 // The legacy ResolveInteractiveHitTargets wrapper intentionally keeps its
 // three-value signature for existing content.
