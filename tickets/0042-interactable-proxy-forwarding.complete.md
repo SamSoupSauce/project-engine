@@ -138,7 +138,7 @@ go build ./cmd/demo
 * Added tests `TestInteractableProxy_Resolution`, `TestInteractableProxy_ContextPayload`, `TestInteractableProxy_HighlightFilter`, controller focus/context coverage, and Lua proxy-context forwarding coverage.
 
 Verification:
-* `go test ./... -count=1` — pass (12 packages).
+* `go test ./... -count=1` — pass (13 packages).
 * `go test ./pkg/... -count=1` — pass.
 * `go build ./cmd/demo` — pass.
 
