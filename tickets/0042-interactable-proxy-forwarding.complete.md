@@ -131,11 +131,13 @@ go build ./cmd/demo
 
 * Added stable numeric scene identity via `engine.EntityID`, `GameObject.InstanceID`/`EntityID()`, and `BaseScene.FindByEntityID`/`GetEntity`.
 * Added `spatial.InteractableProxy` (also aliased from `pkg/components`) with `TargetEntityID`, `TargetID`, optional direct `Target`, and `HighlightOnFocus`; `SetTarget` accepts a GameObject or numeric/string ID.
-* Added explicit proxy-first resolution through `spatial.ResolveInteractiveHit` while retaining the legacy parent fallback for existing content. `ResolveInteractiveHitTargets` keeps its three-value signature.
+* Added explicit proxy-first resolution through `spatial.ResolveInteractiveHit` with **no implicit parent-chain crawl**. An entity must own an enabled `InteractiveComponent` or an explicit `InteractableProxy` to resolve. `ResolveInteractiveHitTargets` keeps its three-value signature.
 * Added `spatial.InteractContext` and controller `HoveredProxy`/`HoverContext` propagation, including the exact hit child ID/name and ray point/normal.
 * Added proxy-filtered highlighting: every sibling/descendant proxy pointing at the same host is considered, but only owners with `HighlightOnFocus == true` are outlined.
 * Added Lua support: `InteractableProxy` component class and userdata (`SetTarget`, `SetTargetEntityID`, `SetTargetID`, `GetTarget`, `SetHighlight`, property access), prefab/serialization/search/help registration, and a `context` table appended to `Interact` hooks. Existing `(target, actor)` hooks remain backward compatible.
-* Added tests `TestInteractableProxy_Resolution`, `TestInteractableProxy_ContextPayload`, `TestInteractableProxy_HighlightFilter`, controller focus/context coverage, and Lua proxy-context forwarding coverage.
+* Added explicit `OnInteractProxy(self, target, actor, context)` child hooks (Lua components and global fallback). A truthy return consumes the interaction; false/nil falls through to the host `Interact`/named hook.
+* Updated compound content: `LampInteract` attaches proxies to lamp renderable/rigidbody descendants; side-table drawers, cabinet door, and breakable panel carry proxies targeting their host; prefab `target_id` also resolves by host name for static prefab instances.
+* Added tests `TestInteractableProxy_Resolution`, `TestInteractableProxy_ContextPayload`, `TestInteractableProxy_HighlightFilter`, strict no-crawl coverage, controller focus/context coverage, Lua proxy-context forwarding coverage, prefab drawer proxy resolution, and `TestLuaOnInteractProxyInterceptsAndFallsThrough`.
 
 Verification:
 * `go test ./... -count=1` — pass (13 packages).
@@ -149,6 +151,8 @@ These points are underspecified against the current tree; implementation uses th
 1. **Numeric ID.** The current scene graph exposes `GameObject.ID` as a string and has no numeric instance ID. Default: add `engine.EntityID(name)` and `GameObject.EntityID()` as stable FNV-1a IDs, add `BaseScene.FindByEntityID`, and keep `InteractableProxy.TargetEntityID` numeric while also supporting an explicit `Target` pointer and `TargetID` string fallback.
 2. **Package path.** The ticket names `pkg/components`, but the existing generic interaction component lives in `engine/spatial` and the repo has no `pkg/components`. Default: implement the proxy in `engine/spatial/interactable_proxy.go` to avoid an import cycle and keep it generic.
 3. **Lua callback shape.** Existing Lua `Interact` hooks are `(self, target, actor)`. Default: preserve that contract and append the context table as a fourth argument (`self, target, actor, context`), rather than replacing it with `OnInteract(self, initiator, context)`.
-4. **Legacy parent lookup.** The current resolver walks upward to find a parent `InteractiveComponent`. Default: proxy resolution takes priority; retain the existing parent fallback for current content until a later ticket explicitly removes it.
+4. **Legacy parent lookup.** Original implementation retained upward lookup for compatibility. Refinement: removed completely; current compound content now attaches explicit proxies (lamp parts, side-table drawers, cabinet door, breakable panel).
 5. **Highlight ownership.** Default: for a proxy hit, only proxy owners with `HighlightOnFocus = true` receive the outline; the host's `HighlightWholeTree` applies to direct host hits, not to proxy-filtered hits.
 6. **Hit name.** Default: `HitEntityName` is the exact hit child's `GameObject.Name`, and `HitEntityID` is its stable `EntityID()` hash.
+
+7. **Proxy interception hook.** Default: `OnInteractProxy(self, target, actor, context)` receives the host target GameObject, actor, and the same context table; truthy return consumes, false/nil forwards. This was added after the initial completion to satisfy the explicit proxy decoupling refinement.

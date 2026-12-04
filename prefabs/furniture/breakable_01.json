@@ -125,6 +125,14 @@
             "friction": 0.5,
             "restitution": 0.05
           }
+        },
+        {
+          "name": "InteractableProxy",
+          "type": "*spatial.InteractableProxy",
+          "details": {
+            "target_id": "Breakable Joint Assembly",
+            "highlight_on_focus": true
+          }
         }
       ]
     }

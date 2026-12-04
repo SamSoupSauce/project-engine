@@ -30,6 +30,24 @@ local function collect_lights(obj, out)
     end
 end
 
+
+local function attach_interaction_proxies(owner, target_id)
+    if owner == nil or target_id == nil or target_id == "" then return end
+    for _, child in ipairs(owner:GetChildren()) do
+        if child:GetComponent("InteractableProxy") == nil then
+            local rb = child:GetComponent("RigidBody")
+            local mr = child:GetComponent("MeshRenderable")
+            if rb ~= nil or mr ~= nil then
+                child:AddComponent("InteractableProxy", {
+                    target_id = target_id,
+                    highlight_on_focus = true,
+                })
+            end
+        end
+        attach_interaction_proxies(child, target_id)
+    end
+end
+
 function LampInteract:Init(owner)
     if owner == nil then
         owner = self:GetOwner()
@@ -66,6 +84,9 @@ function LampInteract:Init(owner)
         ic:SetHighlightWholeTree(true)
     end
 
+    -- Compound lamp parts are explicit interaction proxies. The root remains
+    -- directly interactive; shade/bulb/body child colliders route to it.
+    attach_interaction_proxies(owner, owner.id or owner.name)
     self.lit = false
     for _, entry in ipairs(self.lights) do
         if entry.light:IsEnabled() then

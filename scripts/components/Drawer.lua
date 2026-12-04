@@ -22,7 +22,22 @@ local function axis_components(axis)
     return 0, 0, 1
 end
 
+local function ensure_parent_proxy(owner)
+    if owner == nil then return end
+    if owner:GetComponent("InteractableProxy") ~= nil then return end
+    local parent = owner:GetParent()
+    if parent == nil then return end
+    local target_id = parent.id or parent.name
+    if target_id ~= nil and target_id ~= "" then
+        owner:AddComponent("InteractableProxy", {
+            target_id = target_id,
+            highlight_on_focus = true,
+        })
+    end
+end
+
 function Drawer:Init(owner)
+    ensure_parent_proxy(owner)
     local tr = owner:GetComponent("Transform")
     if tr ~= nil then
         local x, y, z = tr:GetPosition()
@@ -76,6 +91,7 @@ function Drawer:sync_body()
 end
 
 function Drawer:Tick(dtMs)
+    ensure_parent_proxy(self:GetOwner())
     local dt = (dtMs or 10) / 1000.0
     if self.state == 1 then
         self.current_ext = self.current_ext + self.open_speed * dt

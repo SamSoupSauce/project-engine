@@ -103,6 +103,14 @@
           }
         },
         {
+          "name": "InteractableProxy",
+          "type": "*spatial.InteractableProxy",
+          "details": {
+            "target_id": "Modern Side Table",
+            "highlight_on_focus": true
+          }
+        },
+        {
           "name": "Drawer",
           "type": "*luabridge.LuaComponent",
           "details": {
@@ -187,6 +195,14 @@
             "mass": 1.0,
             "friction": 0.4,
             "restitution": 0.0
+          }
+        },
+        {
+          "name": "InteractableProxy",
+          "type": "*spatial.InteractableProxy",
+          "details": {
+            "target_id": "Modern Side Table",
+            "highlight_on_focus": true
           }
         },
         {

@@ -49,6 +49,17 @@ local function child_by_id(root, id)
     return nil
 end
 
+local function attach_interaction_proxy(child, root, highlight)
+    if child == nil or root == nil then return end
+    if child:GetComponent("InteractableProxy") ~= nil then return end
+    local target_id = root.id or root.name
+    if target_id == nil or target_id == "" then return end
+    child:AddComponent("InteractableProxy", {
+        target_id = target_id,
+        highlight_on_focus = highlight ~= false,
+    })
+end
+
 local function add_constraint(obj, parent, opts)
     if obj == nil or parent == nil then return nil end
     local constraint = obj:AddComponent("Constraint", opts)
@@ -67,6 +78,8 @@ local function spawn_side_table()
         position = prop_position("side_table_demo"),
     })
     local drawer = child_by_id(root, "Top Drawer")
+    attach_interaction_proxy(drawer, root, true)
+    attach_interaction_proxy(child_by_id(root, "Bottom Drawer"), root, true)
     add_constraint(drawer, root, {
         kind = "slider",
         axis = { 0, 0, 1 },
@@ -84,6 +97,7 @@ local function spawn_cabinet()
     })
     local door = child_by_id(root, "Cabinet Door")
     if door ~= nil then
+        attach_interaction_proxy(door, root, true)
         local wp = door:GetWorldTransform().position
         add_constraint(door, root, {
             kind = "hinge",
@@ -105,6 +119,7 @@ local function spawn_breakable()
         position = prop_position("breakable_assembly"),
     })
     local panel = child_by_id(root, "Breakable Panel")
+    attach_interaction_proxy(panel, root, true)
     breakable = add_constraint(panel, root, {
         kind = "slider",
         axis = { 0, 0, 1 },

@@ -140,6 +140,13 @@ func (p *InteractableProxy) ResolveTarget(scene engine.Scene) *engine.GameObject
 				}
 			}
 		}
+		if finder, ok := scene.(interface {
+			FindByName(string) *engine.GameObject
+		}); ok && p.TargetID != "" {
+			if target := finder.FindByName(p.TargetID); target != nil {
+				return target
+			}
+		}
 		if lister, ok := scene.(interface {
 			GetObjects() []*engine.GameObject
 		}); ok && p.TargetEntityID != 0 {

@@ -86,3 +86,20 @@ func TestInteractableProxy_HighlightFilter(t *testing.T) {
 		t.Fatal("proxy outline did not clear")
 	}
 }
+
+func TestInteractiveComponentDoesNotCrawlWithoutProxy(t *testing.T) {
+	scene := engine.NewBaseScene("proxy_strict")
+	host := engine.NewGameObject("strict_lamp", "Strict Lamp")
+	host.AddComponent(NewInteractiveComponent("Strict Lamp", false))
+	child := engine.NewGameObject("strict_lamp_shade", "Strict Shade")
+	host.AddChild(child)
+	scene.AddObject(host)
+
+	owner, comp, part := ResolveInteractiveHitTargets(nil, scene, engine.RaycastHit{
+		Hit:    true,
+		BodyID: child.ID,
+	})
+	if comp != nil {
+		t.Fatalf("implicit parent crawl resolved interactive component %v (owner %v part %v)", comp, owner, part)
+	}
+}

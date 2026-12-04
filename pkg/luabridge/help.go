@@ -178,7 +178,7 @@ var componentDocs = map[string]componentDoc{
 	"InteractableProxy": {
 		Name:        "InteractableProxy",
 		GoType:      "*spatial.InteractableProxy",
-		Description: "Explicitly forwards raycast focus and activation from a child object to a governing InteractiveComponent.",
+		Description: "Explicitly forwards raycast focus and activation from a child object to a governing InteractiveComponent. A struck child Lua component may implement OnInteractProxy(self, target, actor, context); return true to consume the event or false/nil to forward to the host.",
 		Fields: []string{
 			"TargetEntityID, TargetID, HighlightOnFocus",
 		},

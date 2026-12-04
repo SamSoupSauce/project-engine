@@ -78,7 +78,7 @@ var builtinSubsystemDocs = map[string]DocsSubsystemItem{
 			"RigidBody (*spatial.RigidBody): fields ID, BodyID, BodyType, Mass; methods GetPosition/SetPosition, GetVelocity/SetVelocity, AddImpulse, IsActive, IsGrounded.",
 			"CharacterController (*spatial.CharacterController): capsule movement, stairs, slope limit; methods SetDesiredVelocity, Jump, SetPosition, GetPosition, IsGrounded.",
 			"InteractiveComponent (*spatial.InteractiveComponent): reticle hover & quick-tap/hold verbs; methods SetDisplayName, SetDefaultVerb, AddContextVerb.",
-			"InteractableProxy (*spatial.InteractableProxy): explicit child-to-host focus and interaction forwarding; fields TargetEntityID, TargetID, HighlightOnFocus.",
+			"InteractableProxy (*spatial.InteractableProxy): explicit child-to-host focus and interaction forwarding; fields TargetEntityID, TargetID, HighlightOnFocus; child Lua components may implement OnInteractProxy(self,target,actor,context) and return true to consume or false/nil to forward.",
 			"FractureComponent (*spatial.FractureComponent): structural integrity & splinter/shatter debris; methods GetHealth/SetHealth, ApplyImpact, Fracture.",
 		},
 	},

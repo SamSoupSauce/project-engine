@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/SamSoupSauce/project-engine/engine"
+	"github.com/SamSoupSauce/project-engine/engine/spatial"
 )
 
 func TestSideTablePrefabUsesLuaDrawerComponent(t *testing.T) {
@@ -46,6 +47,13 @@ func TestSideTablePrefabUsesLuaDrawerComponent(t *testing.T) {
 	}
 	if drawer == nil || drawerObj == nil {
 		t.Fatal("Lua Drawer component missing from side table prefab")
+	}
+	proxy := spatial.FindInteractableProxy(drawerObj)
+	if proxy == nil {
+		t.Fatal("side-table drawer is missing an explicit InteractableProxy")
+	}
+	if target := proxy.ResolveTarget(scene); target != rootObj {
+		t.Fatalf("drawer proxy target = %v, want root %v", target, rootObj)
 	}
 	drawer.callMethod("Toggle", nil)
 	if got := drawer.Fields.RawGetString("state").String(); got != "1" {

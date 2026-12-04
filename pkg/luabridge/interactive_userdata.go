@@ -141,12 +141,17 @@ func (b *LuaBridge) newInteractionDispatcher(ctrl *interaction.Controller) inter
 		if b == nil || b.L == nil {
 			return fmt.Errorf("luabridge: nil LuaState for interaction verb dispatch")
 		}
+		var actor *engine.GameObject
+		if ctrl != nil {
+			actor = ctrl.Actor
+		}
+		if handled, err := b.dispatchProxyIntercept(target, option, actor); err != nil {
+			return err
+		} else if handled {
+			return nil
+		}
 		hookName := option.LuaHook
 		if hookName == "Interact" || (hookName == "" && option.Verb == spatial.VerbToggleState) {
-			var actor *engine.GameObject
-			if ctrl != nil {
-				actor = ctrl.Actor
-			}
 			return b.dispatchInteract(target, option, actor)
 		}
 		if hookName == "" {
@@ -180,6 +185,45 @@ func (b *LuaBridge) newInteractionDispatcher(ctrl *interaction.Controller) inter
 	}
 }
 
+// dispatchProxyIntercept invokes OnInteractProxy on the exact struck child when
+// the activation was forwarded through an explicit proxy. A truthy return
+// consumes the event; false/nil lets the caller continue to the host handler.
+func (b *LuaBridge) dispatchProxyIntercept(target *engine.GameObject, option spatial.InteractionOption, actor *engine.GameObject) (bool, error) {
+	if b == nil || target == nil || option.HitPart == nil {
+		return false, nil
+	}
+	if spatial.FindInteractableProxy(option.HitPart) == nil {
+		return false, nil
+	}
+	contextArg := pushInteractContext(b.L, option.Context)
+	args := []lua.LValue{
+		gameObjectArg(b.L, target),
+		gameObjectArg(b.L, actor),
+		contextArg,
+	}
+	handled, _, err := b.callObjectHookHandled(b.L, option.HitPart, "OnInteractProxy", args)
+	if err != nil {
+		return false, err
+	}
+	if handled {
+		return true, nil
+	}
+	if fn, ok := b.L.GetGlobal("OnInteractProxy").(*lua.LFunction); ok && fn != nil {
+		pushGameObject(b.L, option.HitPart)
+		selfArg := b.L.Get(-1)
+		b.L.Pop(1)
+		if err := b.L.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, selfArg, args[0], args[1], args[2]); err != nil {
+			return false, err
+		}
+		result := b.L.Get(-1)
+		b.L.Pop(1)
+		if lua.LVAsBool(result) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // dispatchInteract invokes a target component's Interact hook. Component hooks
 // use (self, targetString, actor); a legacy global Interact function is used as
 // a fallback with the same logical arguments. The target string is "toggle" for
@@ -200,10 +244,11 @@ func (b *LuaBridge) dispatchInteract(target *engine.GameObject, option spatial.I
 	b.stateMu.Lock()
 	defer b.stateMu.Unlock()
 
+	contextArg := pushInteractContext(b.L, option.Context)
 	args := []lua.LValue{
 		lua.LString(targetName),
 		gameObjectArg(b.L, actor),
-		pushInteractContext(b.L, option.Context),
+		contextArg,
 	}
 	if count, err := b.callObjectHook(b.L, target, "Interact", args); err != nil {
 		return err

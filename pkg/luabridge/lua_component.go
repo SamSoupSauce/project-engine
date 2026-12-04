@@ -878,6 +878,108 @@ func (b *LuaBridge) callObjectHook(L *lua.LState, obj *engine.GameObject, hookNa
 	return invoked, nil
 }
 
+// callObjectHookHandled invokes hookName on obj and reports whether any
+// listener returned a truthy value. It is used by interaction forwarding hooks
+// such as OnInteractProxy, where returning true consumes the event and false/
+// nil falls through to the default host handler.
+func (b *LuaBridge) callObjectHookHandled(L *lua.LState, obj *engine.GameObject, hookName string, args []lua.LValue) (bool, int, error) {
+	b.dataMu.RLock()
+	var listeners []*HookListener
+	if byHook := b.hookListeners[obj]; byHook != nil {
+		listeners = append(listeners, byHook[hookName]...)
+	}
+	b.dataMu.RUnlock()
+
+	seenLua := make(map[*LuaComponent]bool)
+	for _, l := range listeners {
+		if l.LuaComp != nil {
+			seenLua[l.LuaComp] = true
+		}
+	}
+	for _, c := range obj.Components {
+		if lc, ok := c.(*LuaComponent); ok && !seenLua[lc] {
+			hasDecl := false
+			if lc.Def != nil {
+				if _, ok := lc.Def.Hooks[hookName]; ok {
+					hasDecl = true
+				}
+			}
+			if hasDecl || lc.lookupMethodLocked(hookName) != nil {
+				listeners = append(listeners, &HookListener{LuaComp: lc, Component: lc})
+				seenLua[lc] = true
+			}
+		}
+	}
+
+	invoked := 0
+	for _, listener := range listeners {
+		if lc := listener.LuaComp; lc != nil {
+			lc.dispatchUpdate(obj, hookName, func(L *lua.LState) []lua.LValue {
+				return args
+			})
+			fn := lc.lookupMethodLocked(hookName)
+			if lc.Def != nil {
+				if sig, hasSig := lc.Def.Hooks[hookName]; hasSig {
+					if err := validateHookArgs(L, lc.TypeName, hookName, sig, args); err != nil {
+						return false, invoked, err
+					}
+				}
+			}
+			if fn == nil {
+				continue
+			}
+			pushLuaComponent(L, lc)
+			selfUD := L.Get(-1)
+			L.Pop(1)
+			callArgs := make([]lua.LValue, 0, 1+len(args))
+			callArgs = append(callArgs, selfUD)
+			callArgs = append(callArgs, args...)
+			if err := L.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, callArgs...); err != nil {
+				return false, invoked, err
+			}
+			result := L.Get(-1)
+			L.Pop(1)
+			invoked++
+			if lua.LVAsBool(result) {
+				return true, invoked, nil
+			}
+			continue
+		}
+
+		if fn, ok := listener.Value.(*lua.LFunction); ok {
+			if err := L.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, args...); err != nil {
+				return false, invoked, err
+			}
+			result := L.Get(-1)
+			L.Pop(1)
+			invoked++
+			if lua.LVAsBool(result) {
+				return true, invoked, nil
+			}
+			continue
+		}
+
+		if listener.Value != nil && listener.Value != lua.LNil {
+			fnVal := L.GetField(listener.Value, hookName)
+			if fn, ok := fnVal.(*lua.LFunction); ok {
+				callArgs := make([]lua.LValue, 0, 1+len(args))
+				callArgs = append(callArgs, listener.Value)
+				callArgs = append(callArgs, args...)
+				if err := L.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, callArgs...); err != nil {
+					return false, invoked, err
+				}
+				result := L.Get(-1)
+				L.Pop(1)
+				invoked++
+				if lua.LVAsBool(result) {
+					return true, invoked, nil
+				}
+			}
+		}
+	}
+	return false, invoked, nil
+}
+
 func resolveHookTypeName(v lua.LValue) (string, error) {
 	switch tv := v.(type) {
 	case lua.LString:

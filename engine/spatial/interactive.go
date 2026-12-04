@@ -527,16 +527,8 @@ func ResolveInteractiveHit(world *PhysicsWorld, scene engine.Scene, hit engine.R
 		}
 	}
 
-	// Legacy fallback: walk up the collider owner's parent chain for content
-	// that predates explicit proxies.
-	for cur := obj; cur != nil; cur = cur.Parent {
-		if ic := FindInteractiveComponent(cur); ic != nil {
-			if ic.Enabled {
-				return InteractiveHitResult{Owner: cur, Component: ic, Part: hitObj}
-			}
-			return InteractiveHitResult{Owner: cur, Component: nil, Part: hitObj}
-		}
-	}
+	// No implicit parent-chain crawl: an entity must expose its own
+	// InteractiveComponent or an explicit InteractableProxy to be interactive.
 	return InteractiveHitResult{Owner: obj, Part: hitObj}
 }
 
