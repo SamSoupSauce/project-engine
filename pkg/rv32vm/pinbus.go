@@ -21,6 +21,7 @@ type VirtualPinBus struct {
 	CANIn  [2][]CANFrame
 
 	UARTTx []byte
+	UARTRx []byte
 }
 
 // CANFrame is the shared TWAI/classic-CAN frame contract used by both ESP32

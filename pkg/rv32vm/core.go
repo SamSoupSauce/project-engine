@@ -3,6 +3,7 @@ package rv32vm
 import (
 	"fmt"
 	"math"
+	"math/bits"
 )
 
 // Trap causes defined by the RISC-V privileged ISA.
@@ -145,15 +146,51 @@ func (c *CoreRV32VM) anyIRQPending() bool {
 	return false
 }
 
+func (c *CoreRV32VM) fetchInstruction(pc uint32) (uint32, uint32, error) {
+	if c.ISAFlags.ExtC {
+		if pc&1 != 0 {
+			return 0, 0, c.trap(CauseInstructionAddressMisaligned, pc, 0, pc, "odd PC with C enabled")
+		}
+		lo, err := c.Bus.Read16(pc)
+		if err != nil {
+			return 0, 0, c.trap(CauseInstructionAccessFault, pc, 0, pc, err.Error())
+		}
+		if lo&3 != 3 {
+			return uint32(lo), 2, nil
+		}
+		hi, err := c.Bus.Read16(pc + 2)
+		if err != nil {
+			return 0, 0, c.trap(CauseInstructionAccessFault, pc, 0, pc, err.Error())
+		}
+		return uint32(lo) | uint32(hi)<<16, 4, nil
+	}
+	if pc&3 != 0 {
+		return 0, 0, c.trap(CauseInstructionAddressMisaligned, pc, 0, pc, "unaligned PC with C disabled")
+	}
+	inst, err := c.Bus.Read32(pc)
+	if err != nil {
+		return 0, 0, c.trap(CauseInstructionAccessFault, pc, 0, pc, err.Error())
+	}
+	if inst&3 != 3 {
+		return 0, 0, c.trap(CauseIllegalInstruction, pc, inst, 0, "compressed instruction with C disabled")
+	}
+	return inst, 4, nil
+}
+
 func (c *CoreRV32VM) stepOne() (bool, error) {
 	c.Bus.Cycle = c.MCycle
 	pc := c.PC
-	inst, err := c.Bus.Read32(pc)
+	inst, size, err := c.fetchInstruction(pc)
 	if err != nil {
-		return false, c.trap(CauseInstructionAccessFault, pc, 0, pc, err.Error())
+		return false, err
 	}
-	if inst&3 != 3 {
-		return false, c.trap(CauseIllegalInstruction, pc, inst, 0, "compressed/unsupported instruction encoding")
+	rawWord := inst
+	if size == 2 {
+		expanded, derr := decompressRV32C(uint16(inst))
+		if derr != nil {
+			return false, c.trap(CauseIllegalInstruction, pc, rawWord, 0, derr.Error())
+		}
+		inst = expanded
 	}
 
 	opcode := inst & 0x7f
@@ -162,7 +199,7 @@ func (c *CoreRV32VM) stepOne() (bool, error) {
 	rs2 := int((inst >> 20) & 0x1f)
 	funct3 := (inst >> 12) & 7
 	funct7 := (inst >> 25) & 0x7f
-	nextPC := pc + 4
+	nextPC := pc + size
 	wfi := false
 
 	switch opcode {
@@ -177,11 +214,11 @@ func (c *CoreRV32VM) stepOne() (bool, error) {
 	case 0x6f: // JAL
 		imm := signExtend(immJ(inst), 21)
 		target := pc + imm
-		if target&3 != 0 {
+		if !c.validInstructionTarget(target) {
 			return false, c.trap(CauseInstructionAddressMisaligned, pc, inst, target, "JAL target misaligned")
 		}
 		if rd != 0 {
-			c.Regs[rd] = pc + 4
+			c.Regs[rd] = pc + size
 		}
 		nextPC = target
 	case 0x67: // JALR
@@ -190,17 +227,17 @@ func (c *CoreRV32VM) stepOne() (bool, error) {
 		}
 		imm := signExtend(immI(inst), 12)
 		target := (c.Regs[rs1] + imm) &^ 1
-		if target&3 != 0 {
+		if !c.validInstructionTarget(target) {
 			return false, c.trap(CauseInstructionAddressMisaligned, pc, inst, target, "JALR target misaligned")
 		}
 		if rd != 0 {
-			c.Regs[rd] = pc + 4
+			c.Regs[rd] = pc + size
 		}
 		nextPC = target
 	case 0x63: // branches
 		imm := signExtend(immB(inst), 13)
 		target := pc + imm
-		if target&3 != 0 {
+		if !c.validInstructionTarget(target) {
 			return false, c.trap(CauseInstructionAddressMisaligned, pc, inst, target, "branch target misaligned")
 		}
 		taken := false
@@ -332,9 +369,16 @@ func (c *CoreRV32VM) stepOne() (bool, error) {
 		c.MCycle++
 	}
 	if c.RetireHook != nil {
-		c.RetireHook(TraceEntry{PC: pc, RawWord: inst, RD: rd, NewValue: c.Regs[rd]})
+		c.RetireHook(TraceEntry{PC: pc, RawWord: rawWord, RD: rd, NewValue: c.Regs[rd]})
 	}
 	return wfi, nil
+}
+
+func (c *CoreRV32VM) validInstructionTarget(target uint32) bool {
+	if c.ISAFlags.ExtC {
+		return target&1 == 0
+	}
+	return target&3 == 0
 }
 
 func (c *CoreRV32VM) executeOpImm(inst uint32, rd, rs1 int, funct3, funct7 uint32) error {
@@ -383,6 +427,12 @@ func (c *CoreRV32VM) executeOpImm(inst uint32, rd, rs1 int, funct3, funct7 uint3
 }
 
 func (c *CoreRV32VM) executeOp(inst uint32, rd, rs1, rs2 int, funct3, funct7 uint32) error {
+	if funct7 == 1 {
+		if !c.ISAFlags.ExtM {
+			return fmt.Errorf("RV32M instruction with M disabled")
+		}
+		return c.executeM(rd, c.Regs[rs1], c.Regs[rs2], funct3)
+	}
 	switch funct3 {
 	case 0:
 		switch funct7 {
@@ -442,6 +492,62 @@ func (c *CoreRV32VM) executeOp(inst uint32, rd, rs1, rs2 int, funct3, funct7 uin
 		c.Regs[rd] = c.Regs[rs1] & c.Regs[rs2]
 	default:
 		return fmt.Errorf("invalid OP funct3")
+	}
+	return nil
+}
+
+func (c *CoreRV32VM) executeM(rd int, a, b uint32, funct3 uint32) error {
+	switch funct3 {
+	case 0: // MUL
+		c.Regs[rd] = a * b
+	case 1: // MULH
+		hi, _ := bits.Mul32(a, b)
+		if a&0x80000000 != 0 {
+			hi -= b
+		}
+		if b&0x80000000 != 0 {
+			hi -= a
+		}
+		c.Regs[rd] = hi
+	case 2: // MULHSU
+		hi, _ := bits.Mul32(a, b)
+		if a&0x80000000 != 0 {
+			hi -= b
+		}
+		c.Regs[rd] = hi
+	case 3: // MULHU
+		hi, _ := bits.Mul32(a, b)
+		c.Regs[rd] = hi
+	case 4: // DIV
+		if b == 0 {
+			c.Regs[rd] = 0xffffffff
+		} else if a == 0x80000000 && b == 0xffffffff {
+			c.Regs[rd] = 0x80000000
+		} else {
+			c.Regs[rd] = uint32(int32(a) / int32(b))
+		}
+	case 5: // DIVU
+		if b == 0 {
+			c.Regs[rd] = 0xffffffff
+		} else {
+			c.Regs[rd] = a / b
+		}
+	case 6: // REM
+		if b == 0 {
+			c.Regs[rd] = a
+		} else if a == 0x80000000 && b == 0xffffffff {
+			c.Regs[rd] = 0
+		} else {
+			c.Regs[rd] = uint32(int32(a) % int32(b))
+		}
+	case 7: // REMU
+		if b == 0 {
+			c.Regs[rd] = a
+		} else {
+			c.Regs[rd] = a % b
+		}
+	default:
+		return fmt.Errorf("invalid RV32M funct3")
 	}
 	return nil
 }

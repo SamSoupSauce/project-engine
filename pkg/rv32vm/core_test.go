@@ -395,3 +395,83 @@ func TestHaltOnTrapFalseVectorsECALLAndMRETReturns(t *testing.T) {
 		t.Fatalf("mepc=0x%08x mcause=%d, want mepc=0x%08x mcause=%d", core.MEPC, core.MCause, bus.FlashBase+4, CauseECALLFromMMode)
 	}
 }
+
+func TestRV32MInstructions(t *testing.T) {
+	bus := NewMemoryBus()
+	bus.Flash = make([]byte, 256)
+	core := runProgramWithISA(t, bus, ISAFlags{ExtI: true, ExtM: true}, []uint32{
+		encodeI(0x13, 1, 0, 0, 6),      // x1 = 6
+		encodeI(0x13, 2, 0, 0, 7),      // x2 = 7
+		encodeR(0x33, 3, 1, 2, 0, 1),   // mul x3 = 42
+		encodeI(0x13, 4, 0, 0, -7),     // x4 = -7
+		encodeI(0x13, 5, 0, 0, 2),      // x5 = 2
+		encodeR(0x33, 6, 4, 5, 4, 1),   // div x6 = -3
+		encodeR(0x33, 7, 4, 5, 5, 1),   // divu x7 = 0x7ffffffc
+		encodeR(0x33, 8, 4, 5, 6, 1),   // rem x8 = -1
+		encodeR(0x33, 9, 4, 5, 7, 1),   // remu x9 = 1
+		encodeI(0x13, 10, 0, 0, -1),    // x10 = -1
+		encodeR(0x33, 11, 10, 5, 0, 1), // mul x11 = -2
+		encodeR(0x33, 12, 10, 5, 1, 1), // mulh x12 = -1
+		encodeR(0x33, 13, 10, 5, 2, 1), // mulhsu x13 = -1
+		encodeR(0x33, 14, 10, 5, 3, 1), // mulhu x14 = 1
+		encodeI(0x73, 0, 0, 0, 1),      // ebreak
+	}, 20)
+	want := map[int]uint32{
+		3: 42, 6: 0xfffffffd, 7: 0x7ffffffc, 8: 0xffffffff, 9: 1,
+		11: 0xfffffffe, 12: 0xffffffff, 13: 0xffffffff, 14: 1,
+	}
+	for reg, value := range want {
+		if core.Regs[reg] != value {
+			t.Errorf("x%d = 0x%08x, want 0x%08x", reg, core.Regs[reg], value)
+		}
+	}
+}
+
+func TestRV32MDivisionEdgeCases(t *testing.T) {
+	bus := NewMemoryBus()
+	bus.Flash = make([]byte, 256)
+	core := runProgramWithISA(t, bus, ISAFlags{ExtI: true, ExtM: true}, []uint32{
+		encodeI(0x13, 1, 0, 0, -7),
+		encodeI(0x13, 2, 0, 0, 0),
+		encodeR(0x33, 3, 1, 2, 4, 1), // div by zero -> -1
+		encodeR(0x33, 4, 1, 2, 5, 1), // divu by zero -> -1
+		encodeR(0x33, 5, 1, 2, 6, 1), // rem by zero -> -7
+		encodeR(0x33, 6, 1, 2, 7, 1), // remu by zero -> 0xfffffff9
+		encodeU(0x37, 7, 0x80000000), // INT32_MIN
+		encodeI(0x13, 8, 0, 0, -1),
+		encodeR(0x33, 9, 7, 8, 4, 1),  // overflow div
+		encodeR(0x33, 10, 7, 8, 6, 1), // overflow rem
+		encodeI(0x73, 0, 0, 0, 1),
+	}, 11)
+	want := map[int]uint32{3: 0xffffffff, 4: 0xffffffff, 5: 0xfffffff9, 6: 0xfffffff9, 9: 0x80000000, 10: 0}
+	for reg, value := range want {
+		if core.Regs[reg] != value {
+			t.Errorf("x%d = 0x%08x, want 0x%08x", reg, core.Regs[reg], value)
+		}
+	}
+}
+
+func TestRV32MDisabledTraps(t *testing.T) {
+	bus := NewMemoryBus()
+	bus.Flash = make([]byte, 64)
+	core := runProgramExpectError(t, bus, []uint32{
+		encodeI(0x13, 1, 0, 0, 2),
+		encodeI(0x13, 2, 0, 0, 3),
+		encodeR(0x33, 3, 1, 2, 0, 1), // mul with M disabled
+	})
+	if core.Trap == nil || core.Trap.Cause != CauseIllegalInstruction {
+		t.Fatalf("trap = %+v, want illegal instruction", core.Trap)
+	}
+}
+
+func runProgramWithISA(t *testing.T, bus *MemoryBus, flags ISAFlags, words []uint32, cycles uint64) *CoreRV32VM {
+	t.Helper()
+	writeWords(bus.Flash, 0, words)
+	core := NewCoreRV32VM(bus)
+	core.ISAFlags = flags
+	core.PC = bus.FlashBase
+	if err := core.StepCycles(cycles); err != nil {
+		t.Fatalf("StepCycles: %v", err)
+	}
+	return core
+}

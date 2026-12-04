@@ -31,6 +31,14 @@ type MMIORegion struct {
 	Device Peripheral
 }
 
+// MemoryAlias maps a second flat window onto an existing backing slice. The
+// slice is deliberately shared by reference; no copy or mirror is made.
+type MemoryAlias struct {
+	Base    uint32
+	Size    uint32
+	Backing []byte
+}
+
 // MemoryBus is a flat, map-free address router for flash, SRAM, and MMIO.
 type MemoryBus struct {
 	Flash     []byte
@@ -38,6 +46,7 @@ type MemoryBus struct {
 	SRAM      []byte
 	SRAMBase  uint32
 	MMIO      []MMIORegion
+	Aliases   []MemoryAlias
 	// Strict makes unmapped accesses return a deterministic error instead of
 	// silently reading zero / dropping a write.
 	Strict bool
@@ -113,6 +122,9 @@ func (b *MemoryBus) read(addr uint32, size int) (uint32, error) {
 	if off, ok := inRange(addr, uint32(size), b.SRAMBase, len(b.SRAM)); ok {
 		return readLittle(b.SRAM[off:], size), nil
 	}
+	if backing, off, ok := b.aliasRange(addr, uint32(size)); ok {
+		return readLittle(backing[off:], size), nil
+	}
 	for i := range b.MMIO {
 		r := &b.MMIO[i]
 		if off, ok := inRange(addr, uint32(size), r.Base, int(r.Size)); ok {
@@ -136,6 +148,11 @@ func (b *MemoryBus) write(addr uint32, size int, v uint32) error {
 	}
 	if off, ok := inRange(addr, uint32(size), b.SRAMBase, len(b.SRAM)); ok {
 		writeLittle(b.SRAM[off:], size, v)
+		b.notify(Access{Kind: AccessWrite, Addr: addr, Size: size, Value: v, Cycle: b.Cycle})
+		return nil
+	}
+	if backing, off, ok := b.aliasRange(addr, uint32(size)); ok {
+		writeLittle(backing[off:], size, v)
 		b.notify(Access{Kind: AccessWrite, Addr: addr, Size: size, Value: v, Cycle: b.Cycle})
 		return nil
 	}
@@ -186,6 +203,20 @@ func writeLittle(buf []byte, size int, v uint32) {
 	default:
 		binary.LittleEndian.PutUint32(buf, v)
 	}
+}
+
+func (b *MemoryBus) aliasRange(addr, size uint32) ([]byte, int, bool) {
+	for i := range b.Aliases {
+		a := &b.Aliases[i]
+		limit := a.Size
+		if limit == 0 || int(limit) > len(a.Backing) {
+			limit = uint32(len(a.Backing))
+		}
+		if off, ok := inRange(addr, size, a.Base, int(limit)); ok {
+			return a.Backing, off, true
+		}
+	}
+	return nil, 0, false
 }
 
 func (b *MemoryBus) notify(a Access) {
