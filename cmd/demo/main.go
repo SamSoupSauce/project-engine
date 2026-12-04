@@ -429,6 +429,16 @@ func runDemo(ctx context.Context, opts demoServerOptions) error {
 				scene.onCursorMove(x, y)
 			}
 		}
+		interactionPressed := false
+		overlay.OnGameFocus = func(focused bool) {
+			if focused {
+				return
+			}
+			// GLFW may not deliver releases for keys held while focus changes.
+			// Clear the Lua key state so the player does not keep walking.
+			bridge.ResetInput()
+			interactionPressed = false
+		}
 		overlay.OnGameKey = func(key glfw.Key, _ int, action glfw.Action, _ glfw.ModifierKey) {
 			bridge.DispatchInputKey(glfwKeyName(key), glfwActionName(action))
 			// E is the FPS interaction button: press starts the tap timer and
@@ -438,8 +448,13 @@ func runDemo(ctx context.Context, opts demoServerOptions) error {
 			if key == glfw.KeyE && scene != nil && scene.interactionCtrl != nil {
 				switch action {
 				case glfw.Press:
+					interactionPressed = true
 					scene.interactionCtrl.OnInteractPressed()
 				case glfw.Release:
+					if !interactionPressed {
+						return
+					}
+					interactionPressed = false
 					if _, err := scene.interactionCtrl.OnInteractReleased(scene.interactionCameraPose()); err != nil {
 						console.Print(fmt.Sprintf("[Interaction] %v", err), luabridge.LineError)
 					}

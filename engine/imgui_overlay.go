@@ -50,6 +50,7 @@ type ImGuiOverlay struct {
 	OnGameScroll      func(xoff, yoff float64)
 	OnGameKey         func(key glfw.Key, scancode int, action glfw.Action, mods glfw.ModifierKey)
 	OnGameChar        func(char rune)
+	OnGameFocus       func(focused bool)
 
 	prevCursorPos   glfw.CursorPosCallback
 	prevMouseButton glfw.MouseButtonCallback
@@ -490,7 +491,10 @@ func (o *ImGuiOverlay) HandleKey(key glfw.Key, scancode int, action glfw.Action,
 	io.AddKeyEvent(imgui.ModAlt, mods&glfw.ModAlt != 0)
 	io.AddKeyEvent(imgui.ModSuper, mods&glfw.ModSuper != 0)
 	io.AddKeyEvent(glfwKeyToImGuiKey(key), action != glfw.Release)
-	if !o.WantCaptureKeyboard() && o.OnGameKey != nil {
+	// Always forward release events. ImGui may begin capturing the keyboard
+	// while a movement key is held (for example after a debug-window focus
+	// change); dropping the release leaves the Lua controller walking forever.
+	if o.OnGameKey != nil && (!o.WantCaptureKeyboard() || action == glfw.Release) {
 		o.OnGameKey(key, scancode, action, mods)
 	}
 	return false
@@ -519,6 +523,9 @@ func (o *ImGuiOverlay) HandleFocus(focused bool) {
 	}
 	imgui.SetCurrentContext(o.ctx)
 	imgui.CurrentIO().AddFocusEvent(focused)
+	if o.OnGameFocus != nil {
+		o.OnGameFocus(focused)
+	}
 }
 
 // HandleCursorEnter dispatches cursor enter/leave events to ImGui.

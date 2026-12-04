@@ -325,6 +325,41 @@ func TestImGuiOverlayInputCaptureGuardsGameCallbacks(t *testing.T) {
 	}
 }
 
+func TestImGuiOverlayForwardsKeyReleaseWhenCaptured(t *testing.T) {
+	overlay := NewImGuiOverlay()
+	overlay.InitHeadless(1280, 720)
+	defer overlay.Shutdown()
+
+	var pressed, released int
+	overlay.OnGameKey = func(_ glfw.Key, _ int, action glfw.Action, _ glfw.ModifierKey) {
+		switch action {
+		case glfw.Press:
+			pressed++
+		case glfw.Release:
+			released++
+		}
+	}
+
+	imgui.SetNextFrameWantCaptureKeyboard(true)
+	overlay.NewFrame()
+	overlay.DrawDebugWindows()
+	overlay.Render()
+	if !overlay.WantCaptureKeyboard() {
+		t.Fatal("expected WantCaptureKeyboard=true")
+	}
+
+	// Press remains owned by ImGui, but a release must still reach the game so
+	// an already-held movement key cannot stick.
+	overlay.HandleKey(glfw.KeyW, 0, glfw.Press, 0)
+	if pressed != 0 {
+		t.Fatalf("captured key press leaked to game: %d", pressed)
+	}
+	overlay.HandleKey(glfw.KeyW, 0, glfw.Release, 0)
+	if released != 1 {
+		t.Fatalf("captured key release was not forwarded: %d", released)
+	}
+}
+
 func TestDebugConsoleToggleAndSubmitHeadless(t *testing.T) {
 	overlay := NewImGuiOverlay()
 	overlay.InitHeadless(1280, 720)

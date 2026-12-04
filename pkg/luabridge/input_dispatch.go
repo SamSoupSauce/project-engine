@@ -80,6 +80,17 @@ func (b *LuaBridge) DispatchMousePosition(x, y float64) bool {
 // DispatchInputKey calls the Lua global OnInput({ key = ..., action = ... }).
 // It returns true when Lua handled it.
 func (b *LuaBridge) DispatchInputKey(key, action string) bool {
+	return b.dispatchInputEvent(key, action)
+}
+
+// ResetInput tells Lua that all held keys should be released. Call this when
+// the game window loses focus or input capture changes; otherwise a release
+// event that was never delivered leaves a movement key stuck down.
+func (b *LuaBridge) ResetInput() bool {
+	return b.dispatchInputEvent("", "reset")
+}
+
+func (b *LuaBridge) dispatchInputEvent(key, action string) bool {
 	if b == nil || b.L == nil {
 		return false
 	}

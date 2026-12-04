@@ -145,6 +145,10 @@ function FPSController:input(event)
     if type(event) ~= "table" then return end
     local key = event.key
     local action = event.action
+    if action == "reset" then
+        FPS.keys = {}
+        return
+    end
     if key == "space" and action == "press" then
         local cc = self:GetOwner() and self:GetOwner():GetComponent("CharacterController")
         if cc ~= nil then cc:Jump(5.0) end
@@ -197,6 +201,7 @@ function FPS.spawn(opts)
         Engine.DestroyGameObject(existing)
     end
     FPS.ragdolled = false
+    FPS.keys = {}
     local player = Engine.CreateGameObject(opts.name or "Player", {
         id = opts.id or "player",
         position = opts.position or { 0, 0, 0 },

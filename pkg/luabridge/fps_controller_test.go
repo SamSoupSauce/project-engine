@@ -82,6 +82,15 @@ func TestLuaFPSControllerWalksAndLooks(t *testing.T) {
 	if moved.Z >= start.Z {
 		t.Fatalf("W did not move forward: start=%v end=%v", start, moved)
 	}
+	// A focus/capture transition can lose the release event; ResetInput must
+	// clear the held movement state instead of leaving the player walking.
+	bridge.DispatchInputKey("w", "press")
+	bridge.ResetInput()
+	if out, err := bridge.Execute("return tostring(FPS.keys.w)"); err != nil {
+		t.Fatalf("read reset key state: %v", err)
+	} else if out != "nil" {
+		t.Fatalf("ResetInput left W held: %q", out)
+	}
 
 	beforeTarget := scene.Camera.Target
 	if !bridge.DispatchMousePosition(100, 100) {
