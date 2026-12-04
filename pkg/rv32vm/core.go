@@ -55,11 +55,11 @@ type TraceEntry struct {
 
 // CoreRV32VM is the chip-agnostic RV32I execution core.
 type CoreRV32VM struct {
-	Regs    [32]uint32
-	PC      uint32
-	Halted  bool
-	ClockHz uint64
-	ISA     ISAFlags
+	Regs     [32]uint32
+	PC       uint32
+	Halted   bool
+	ClockHz  uint64
+	ISAFlags ISAFlags
 
 	MStatus uint32
 	MTVec   uint32
@@ -82,10 +82,10 @@ func NewCoreRV32VM(bus *MemoryBus) *CoreRV32VM {
 		bus = NewMemoryBus()
 	}
 	return &CoreRV32VM{
-		ClockHz: 1_000_000,
-		ISA:     ISAFlags{ExtI: true},
-		Bus:     bus,
-		PC:      bus.FlashBase,
+		ClockHz:  1_000_000,
+		ISAFlags: ISAFlags{ExtI: true},
+		Bus:      bus,
+		PC:       bus.FlashBase,
 	}
 }
 
