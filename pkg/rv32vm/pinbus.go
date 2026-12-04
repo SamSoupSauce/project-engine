@@ -14,7 +14,19 @@ type VirtualPinBus struct {
 	ADCVolts   [7]float32
 
 	EncoderDelta [4]int32
-	CANOut       uint32
-	CANIn        uint32
-	UARTTx       []byte
+
+	// CANOut/CANIn are per-TWAI-controller queues: index 0 is TWAI0 and index
+	// 1 is TWAI1. The C3 has one controller; the C6 exposes both slots.
+	CANOut [2][]CANFrame
+	CANIn  [2][]CANFrame
+
+	UARTTx []byte
+}
+
+// CANFrame is the shared TWAI/classic-CAN frame contract used by both ESP32
+// profiles.
+type CANFrame struct {
+	ID   uint32
+	DLC  uint8
+	Data [8]byte
 }

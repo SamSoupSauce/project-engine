@@ -363,3 +363,35 @@ func encodeCSR(opcode, rd, rs1, funct3 int, csr uint32, zimm uint32) uint32 {
 		src<<15 |
 		(csr&0xfff)<<20
 }
+
+func TestHaltOnTrapFalseVectorsECALLAndMRETReturns(t *testing.T) {
+	bus := NewMemoryBus()
+	bus.Flash = make([]byte, 256)
+	writeWords(bus.Flash, 0, []uint32{
+		0x00000073,                // ecall
+		encodeI(0x13, 1, 0, 0, 7), // addi x1, x0, 7 (returned-to instruction)
+		encodeI(0x73, 0, 0, 0, 1), // ebreak
+	})
+	writeWords(bus.Flash, 0x20, []uint32{
+		encodeCSR(0x73, 5, 0, 2, 0x341, 0), // csrrs t0, mepc, x0
+		encodeI(0x13, 5, 5, 0, 4),          // addi t0, t0, 4
+		encodeCSR(0x73, 0, 5, 1, 0x341, 0), // csrrw x0, mepc, t0
+		0x30200073,                         // mret
+	})
+	core := NewCoreRV32VM(bus)
+	core.PC = bus.FlashBase
+	core.HaltOnTrap = false
+	core.MTVec = bus.FlashBase + 0x20
+	if err := core.StepCycles(12); err != nil {
+		t.Fatalf("vectored ECALL returned an error: %v", err)
+	}
+	if !core.Halted {
+		t.Fatal("handler did not reach EBREAK")
+	}
+	if core.Regs[1] != 7 {
+		t.Fatalf("MRET did not resume after ECALL: x1=%d PC=0x%08x", core.Regs[1], core.PC)
+	}
+	if core.MEPC != bus.FlashBase+4 || core.MCause != CauseECALLFromMMode {
+		t.Fatalf("mepc=0x%08x mcause=%d, want mepc=0x%08x mcause=%d", core.MEPC, core.MCause, bus.FlashBase+4, CauseECALLFromMMode)
+	}
+}

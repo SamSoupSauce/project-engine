@@ -52,9 +52,9 @@ Implement the chip-agnostic `CoreRV32VM` execution core (`RV32I` base integer IS
 - **Slug:** `core-rv32-vm-and-harness`; ticket file is `tickets/0039-core-rv32-vm-and-harness.md` (renamed from `0039.md`).
 - **Memory defaults (answered):** `FlashBase=0x80000000`, `SRAMBase=0x81000000`, both configurable. Flash and SRAM default to 1 MiB each. The test-oriented layout intentionally leaves ESP32-C3/C6 board maps to later tickets.
 - **Cycle accounting (unanswered, recommended default):** one retired instruction is one cycle; `mcycle` counts consumed cycles including WFI fast-forward time. `StepPhysicsTick` converts `ClockHz * dtSeconds` with a fractional accumulator, steps peripherals first, then advances the core.
-- **Trap behavior (unanswered, recommended default):** traps set `mepc`/`mcause`, set `Halted=true`, and return a typed `*TrapError`. Strict unmapped MMIO reads/writes are deterministic store/load access faults. `EBREAK` is a clean halt (no error); `ECALL` and illegal instructions trap.
+- **Trap behavior (unanswered, recommended default):** `HaltOnTrap` defaults to `true`; traps set `mepc`/`mcause`, set `Halted=true`, and return a typed `*TrapError`. With `HaltOnTrap=false` and a non-zero `MTVec`, synchronous traps vector to `PC=MTVec` and continue; `MRET` restores `PC=mepc`. Strict unmapped MMIO reads/writes are deterministic store/load access faults. `EBREAK` is a clean halt (no error); `ECALL` and illegal instructions trap.
 - **Compliance fixtures (unanswered, recommended default):** this checkout has no `testdata/isa/rv32ui-p-*` ELFs, so the compliance test skips with an explicit message. It discovers any binaries added later and never downloads or generates them implicitly.
-- **`VirtualPinBus.CANOut`/`CANIn` type:** the ticket did not specify a width; used `uint32` for the current board-neutral boundary. The TWAI/ESP32 ticket should replace or extend these with its frame representation.
+- **`VirtualPinBus.CANOut`/`CANIn` type:** replaced the placeholder `uint32` with shared `CANFrame` queues (`[2][]CANFrame`), one slot per TWAI controller.
 - **Clock default:** `ClockHz=1_000_000` for deterministic unit tests; callers/board profiles override it.
 - **Debug API:** `DumpState()` prints to stdout; `DumpState(w)` accepts a writer so the harness can capture the same output on failure.
 - **Scope:** only `ExtI` executes. `ExtM`, `ExtA`, `ExtC` remain false; those encodings trap rather than silently mis-execute.
@@ -65,9 +65,9 @@ Implement the chip-agnostic `CoreRV32VM` execution core (`RV32I` base integer IS
 
 Implemented in `pkg/rv32vm/`:
 
-- `core.go` — `CoreRV32VM` with 32 registers, hardwired `x0`, PC, halted state, clock, ISA flags, machine CSRs (`mstatus`, `mtvec`, `mepc`, `mcause`, `mie`, `mip`, `mcycle`/`mcycleh`), full RV32I integer decoding/execution, sign-extending loads, 8/16/32-bit stores, branches/jumps, `LUI`, `AUIPC`, `ECALL`, `EBREAK`, `FENCE`, `WFI`, CSR ops, `StepCycles`, and `StepPhysicsTick`. WFI consumes the remaining current budget unless a peripheral IRQ is already pending.
+- `core.go` — `CoreRV32VM` with 32 registers, hardwired `x0`, PC, halted state, clock, ISA flags, machine CSRs (`mstatus`, `mtvec`, `mepc`, `mcause`, `mie`, `mip`, `mcycle`/`mcycleh`), full RV32I integer decoding/execution, sign-extending loads, 8/16/32-bit stores, branches/jumps, `LUI`, `AUIPC`, `ECALL`, `EBREAK`, `FENCE`, `WFI`, CSR ops, `HaltOnTrap` trap vectoring, `MRET`, `StepCycles`, and `StepPhysicsTick`. WFI consumes the remaining current budget unless a peripheral IRQ is already pending.
 - `bus.go` — flat flash/SRAM/MMIO router with configurable bases, 8/16/32-bit little-endian accesses, `Peripheral` interface, strict unmapped traps, and an `AccessHook` feed for the harness's MMIO log.
-- `pinbus.go` — flat `VirtualPinBus` boundary with GPIO, LEDC/MCPWM duties/fault, ADC volts, encoder deltas, CAN fields, and `UARTTx`.
+- `pinbus.go` — flat `VirtualPinBus` boundary with GPIO, LEDC/MCPWM duties/fault, ADC volts, encoder deltas, `CANFrame` TWAI queues (`CANOut`/`CANIn`), and `UARTTx`.
 - `elf.go` — `debug/elf`-only ELF32 little-endian RISC-V loader; maps `PT_LOAD` segments by virtual/physical address, zeros BSS, sets entry PC, indexes `.symtab`, and locates `tohost`.
 - `debug.go` — ABI register/stack/PC-symbol dump; `DumpState()` writes to stdout, `DumpState(w)` captures to a harness buffer.
 - `harness_test.go` — cycle-bounded `runUntil`, fixed `[32]TraceEntry` ring, MMIO transaction dump with `UNMAPPED <-- TRAP`, fault diagnostics, mock UART → `VirtualPinBus.UARTTx`, deterministic physics-tick test, and optional `rv32ui-p-*` compliance discovery.
@@ -88,3 +88,23 @@ BUILD:0
 ```
 
 The compliance test reports `SKIP: no rv32ui-p ELF binaries in testdata/isa; compliance runner is ready`; no binaries were present to execute. All other acceptance paths are covered by the package tests. The package imports only the Go standard library.
+
+
+### Runtime follow-up addendum — trap vectoring and CAN frames
+
+- Added `CoreRV32VM.HaltOnTrap` (default `true`). With `HaltOnTrap=false` and `MTVec != 0`, synchronous traps set `MEPC`/`MCAUSE`, update the machine-status interrupt bits, and jump to `MTVec` without setting `Halted`.
+- Completed `MRET` restoration of `PC = MEPC` and the MIE/MPIE state transition. `TestHaltOnTrapFalseVectorsECALLAndMRETReturns` executes an `ECALL`, vectors to a handler, advances `mepc`, returns via `MRET`, and reaches a clean `EBREAK`.
+- Replaced `VirtualPinBus.CANOut/CANIn` placeholders with shared `CANFrame` (`ID uint32`, `DLC uint8`, `Data [8]byte`) queues: `CANOut [2][]CANFrame` and `CANIn [2][]CANFrame`, one slot per TWAI controller. Updated the pinbus test to verify both queue slots and frame fields.
+
+Verification after the follow-up:
+
+```text
+go test ./pkg/rv32vm -count=1
+ok  github.com/SamSoupSauce/project-engine/pkg/rv32vm
+
+go test ./... -count=1
+ok  ... all existing packages including pkg/rv32vm
+
+go build ./pkg/rv32vm ./cmd/demo
+BUILD:0
+```

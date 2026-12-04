@@ -55,11 +55,12 @@ type TraceEntry struct {
 
 // CoreRV32VM is the chip-agnostic RV32I execution core.
 type CoreRV32VM struct {
-	Regs     [32]uint32
-	PC       uint32
-	Halted   bool
-	ClockHz  uint64
-	ISAFlags ISAFlags
+	Regs       [32]uint32
+	PC         uint32
+	Halted     bool
+	HaltOnTrap bool
+	ClockHz    uint64
+	ISAFlags   ISAFlags
 
 	MStatus uint32
 	MTVec   uint32
@@ -82,10 +83,11 @@ func NewCoreRV32VM(bus *MemoryBus) *CoreRV32VM {
 		bus = NewMemoryBus()
 	}
 	return &CoreRV32VM{
-		ClockHz:  1_000_000,
-		ISAFlags: ISAFlags{ExtI: true},
-		Bus:      bus,
-		PC:       bus.FlashBase,
+		ClockHz:    1_000_000,
+		HaltOnTrap: true,
+		ISAFlags:   ISAFlags{ExtI: true},
+		Bus:        bus,
+		PC:         bus.FlashBase,
 	}
 }
 
@@ -303,7 +305,14 @@ func (c *CoreRV32VM) stepOne() (bool, error) {
 			wfi = true
 		case 0x30200073: // MRET (minimal machine-mode return)
 			nextPC = c.MEPC
-			c.MStatus &^= 1 << 3
+			if c.MStatus&(1<<7) != 0 {
+				c.MStatus |= 1 << 3
+			} else {
+				c.MStatus &^= 1 << 3
+			}
+			c.MStatus |= 1 << 7
+			c.MStatus &^= 3 << 11
+			c.Trap = nil
 		default:
 			if funct3 != 0 {
 				if err := c.executeCSR(inst, rd, rs1, funct3); err != nil {
@@ -553,7 +562,21 @@ func (c *CoreRV32VM) trap(cause uint32, pc, inst, addr uint32, detail string) er
 	}
 	c.MEPC = pc
 	c.MCause = cause
-	c.Halted = true
 	c.Trap = te
+	if !c.HaltOnTrap && c.MTVec != 0 {
+		// Direct-mode vectoring. The handler owns the return address in mepc;
+		// firmware advances it before MRET when appropriate.
+		c.PC = c.MTVec
+		c.Halted = false
+		if c.MStatus&(1<<3) != 0 {
+			c.MStatus |= 1 << 7
+		} else {
+			c.MStatus &^= 1 << 7
+		}
+		c.MStatus &^= 1 << 3
+		c.MStatus = (c.MStatus &^ (3 << 11)) | (3 << 11)
+		return nil
+	}
+	c.Halted = true
 	return te
 }
