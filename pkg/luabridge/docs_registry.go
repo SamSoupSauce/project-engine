@@ -78,6 +78,7 @@ var builtinSubsystemDocs = map[string]DocsSubsystemItem{
 			"RigidBody (*spatial.RigidBody): fields ID, BodyID, BodyType, Mass; methods GetPosition/SetPosition, GetVelocity/SetVelocity, AddImpulse, IsActive, IsGrounded.",
 			"CharacterController (*spatial.CharacterController): capsule movement, stairs, slope limit; methods SetDesiredVelocity, Jump, SetPosition, GetPosition, IsGrounded.",
 			"InteractiveComponent (*spatial.InteractiveComponent): reticle hover & quick-tap/hold verbs; methods SetDisplayName, SetDefaultVerb, AddContextVerb.",
+			"InteractableProxy (*spatial.InteractableProxy): explicit child-to-host focus and interaction forwarding; fields TargetEntityID, TargetID, HighlightOnFocus.",
 			"FractureComponent (*spatial.FractureComponent): structural integrity & splinter/shatter debris; methods GetHealth/SetHealth, ApplyImpact, Fracture.",
 		},
 	},
@@ -137,7 +138,7 @@ var builtinSubsystemDocs = map[string]DocsSubsystemItem{
 		Description: "ECS Component registry covering built-in Go components and custom Lua Component(...) schemas.",
 		Usage:       "comp search [query] | comp list [obj] | comp add [obj] <Type> | comp set [obj] <Type> <field> <val>",
 		Details: []string{
-			"Built-in classes: Transform, Mesh, MeshRenderable, Renderable, Renderable2D, RigidBody, CharacterController, InteractiveComponent, FractureComponent, ScriptComponent, Constraint, PointLight, SpotLight, DirectionalLight, SunLight, Material.",
+			"Built-in classes: Transform, Mesh, MeshRenderable, Renderable, Renderable2D, RigidBody, CharacterController, InteractiveComponent, InteractableProxy, FractureComponent, ScriptComponent, Constraint, PointLight, SpotLight, DirectionalLight, SunLight, Material.",
 			"Custom components are content-defined in scripts/components/*.lua via Component(name, defaults, hooks).",
 			"Custom components: defined in scripts/components/*.lua via Component(name, defaults, hooks) and hot-reloaded via edit() or scripts.reload.",
 		},

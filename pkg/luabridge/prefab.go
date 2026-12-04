@@ -741,6 +741,20 @@ func (s *PrefabService) attachComponentFromSpec(obj *engine.GameObject, spec eng
 		obj.AddComponent(ic)
 		return nil
 
+	case "InteractableProxy":
+		proxy := spatial.NewInteractableProxy()
+		if id := detailString(details, "target_id"); id != "" {
+			proxy.SetTargetID(id)
+		}
+		if id, ok := detailFloat(details, "target_entity_id"); ok {
+			proxy.SetTargetEntityID(uint64(id))
+		}
+		if highlight, ok := detailBool(details, "highlight_on_focus"); ok {
+			proxy.SetHighlight(highlight)
+		}
+		obj.AddComponent(proxy)
+		return nil
+
 	case "FractureComponent":
 		mode := spatial.FractureMode(int(detailFloatDefault(details, "mode", float64(spatial.FractureSplinter))))
 		hp := float32(detailFloatDefault(details, "health", 15.0))

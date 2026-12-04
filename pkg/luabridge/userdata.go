@@ -24,6 +24,7 @@ func (b *LuaBridge) registerEngineTypes() {
 	b.registerRenderableType()
 	b.registerRendererType()
 	b.registerInteractiveType()
+	b.registerInteractableProxyType()
 	b.registerHazardTypes()
 	b.registerComponentTypes()
 	b.wrapBuiltinComponentMetatables()
@@ -343,6 +344,45 @@ func gameObjectMethods(b *LuaBridge) map[string]lua.LGFunction {
 				ic := spatial.NewInteractiveComponent(name, isDyn)
 				obj.AddComponent(ic)
 				pushInteractive(L, ic)
+				return 1
+			case "InteractableProxy":
+				proxy := spatial.NewInteractableProxy()
+				if L.GetTop() >= 3 && L.Get(3) != lua.LNil {
+					switch v := L.Get(3).(type) {
+					case *lua.LUserData:
+						if target, ok := v.Value.(*engine.GameObject); ok {
+							proxy.SetTarget(target)
+						}
+					case lua.LNumber:
+						proxy.SetTargetEntityID(uint64(v))
+					case lua.LString:
+						proxy.SetTargetID(string(v))
+					case *lua.LTable:
+						if target := v.RawGetString("target"); target != lua.LNil {
+							if ud, ok := target.(*lua.LUserData); ok {
+								if obj, ok := ud.Value.(*engine.GameObject); ok {
+									proxy.SetTarget(obj)
+								}
+							}
+						}
+						if targetID := v.RawGetString("target_id"); targetID != lua.LNil {
+							proxy.SetTargetID(targetID.String())
+						}
+						if entityID := v.RawGetString("target_entity_id"); entityID != lua.LNil {
+							if n, ok := entityID.(lua.LNumber); ok {
+								proxy.SetTargetEntityID(uint64(n))
+							}
+						}
+						if highlight := v.RawGetString("highlight_on_focus"); highlight != lua.LNil {
+							proxy.SetHighlight(lua.LVAsBool(highlight))
+						}
+					}
+					if L.GetTop() >= 4 && L.Get(4) != lua.LNil {
+						proxy.SetHighlight(lua.LVAsBool(L.Get(4)))
+					}
+				}
+				obj.AddComponent(proxy)
+				pushInteractableProxy(L, proxy)
 				return 1
 			case "FractureComponent":
 				mode := spatial.FractureMode(L.OptInt(3, int(spatial.FractureSplinter)))
@@ -690,6 +730,28 @@ func gameObjectMethods(b *LuaBridge) map[string]lua.LGFunction {
 			ic := spatial.NewInteractiveComponent(name, isDynamic)
 			obj.AddComponent(ic)
 			pushInteractive(L, ic)
+			return 1
+		},
+		"GetInteractableProxy": func(L *lua.LState) int {
+			obj := checkGameObject(L, 1)
+			pushInteractableProxy(L, spatial.FindInteractableProxy(obj))
+			return 1
+		},
+		"AddInteractableProxy": func(L *lua.LState) int {
+			obj := checkGameObject(L, 1)
+			proxy := spatial.NewInteractableProxy()
+			if L.GetTop() >= 2 && L.Get(2) != lua.LNil {
+				if ud, ok := L.Get(2).(*lua.LUserData); ok {
+					if target, ok := ud.Value.(*engine.GameObject); ok {
+						proxy.SetTarget(target)
+					}
+				}
+			}
+			if L.GetTop() >= 3 && L.Get(3) != lua.LNil {
+				proxy.SetHighlight(lua.LVAsBool(L.Get(3)))
+			}
+			obj.AddComponent(proxy)
+			pushInteractableProxy(L, proxy)
 			return 1
 		},
 		"GetFracture": func(L *lua.LState) int {

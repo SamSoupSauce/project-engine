@@ -9,8 +9,11 @@ import (
 // It contains strictly spatial identity, hierarchy links, active status, and attached components.
 // Zero dependency on gameplay logic or concrete physics engines.
 type GameObject struct {
-	ID         string
-	Name       string
+	ID   string
+	Name string
+	// InstanceID is a stable numeric identifier derived from ID. It is useful
+	// for content that stores entity references as uint64 values.
+	InstanceID uint64
 	Active     bool
 	Parent     *GameObject
 	Children   []*GameObject
@@ -26,6 +29,7 @@ func NewGameObject(id, name string) *GameObject {
 	return &GameObject{
 		ID:         id,
 		Name:       name,
+		InstanceID: EntityID(id),
 		Active:     true,
 		Children:   make([]*GameObject, 0),
 		Components: make([]Component, 0),
@@ -223,6 +227,17 @@ func (go_ *GameObject) SetSceneRecursive(s Scene) {
 	for _, child := range children {
 		child.SetSceneRecursive(s)
 	}
+}
+
+// EntityID returns the stable numeric instance identifier for this object.
+func (go_ *GameObject) EntityID() uint64 {
+	if go_ == nil {
+		return 0
+	}
+	if go_.InstanceID != 0 {
+		return go_.InstanceID
+	}
+	return EntityID(go_.ID)
 }
 
 // IsSpawned reports whether this GameObject is currently spawned in an active scene.

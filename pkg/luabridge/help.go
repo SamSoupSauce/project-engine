@@ -175,6 +175,19 @@ var componentDocs = map[string]componentDoc{
 			"IsHeld() -> bool",
 		},
 	},
+	"InteractableProxy": {
+		Name:        "InteractableProxy",
+		GoType:      "*spatial.InteractableProxy",
+		Description: "Explicitly forwards raycast focus and activation from a child object to a governing InteractiveComponent.",
+		Fields: []string{
+			"TargetEntityID, TargetID, HighlightOnFocus",
+		},
+		Methods: []string{
+			"SetTarget(gameObject|id) / SetTargetEntityID(id) / SetTargetID(id)",
+			"GetTarget() -> GameObject",
+			"SetHighlight(bool) / IsHighlightOnFocus() -> bool",
+		},
+	},
 	"FractureComponent": {
 		Name:        "FractureComponent",
 		GoType:      "*spatial.FractureComponent",
@@ -591,6 +604,8 @@ func summarizeComponentShort(c engine.Component) string {
 		return fmt.Sprintf("id=%q body_id=%d mass=%.2f", comp.ID, comp.BodyID, comp.Mass)
 	case *spatial.InteractiveComponent:
 		return fmt.Sprintf("name=%q enabled=%v", comp.DisplayName, comp.Enabled)
+	case *spatial.InteractableProxy:
+		return fmt.Sprintf("target=%q highlight=%v", comp.TargetID, comp.HighlightOnFocus)
 	case *spatial.FractureComponent:
 		return fmt.Sprintf("hp=%.1f hands=%d", comp.Health, comp.RequiredCarryHands)
 	case *ScriptComponent:

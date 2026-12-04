@@ -161,7 +161,7 @@ func (b *LuaBridge) SearchComponents(query string) []ComponentSearchResult {
 	// 1. Built-in documented components
 	builtinOrder := []string{
 		"Transform", "Mesh", "MeshRenderable", "Renderable", "Renderable2D",
-		"RigidBody", "CharacterController", "InteractiveComponent", "FractureComponent", "ScriptComponent",
+		"RigidBody", "CharacterController", "InteractiveComponent", "InteractableProxy", "FractureComponent", "ScriptComponent",
 		"PointLight", "SpotLight", "Material",
 	}
 	for _, name := range builtinOrder {
@@ -833,6 +833,23 @@ func (b *LuaBridge) addComponentByCommand(obj *engine.GameObject, compType strin
 		ic := spatial.NewInteractiveComponent(disp, false)
 		obj.AddComponent(ic)
 		return ic, nil
+	case "InteractableProxy":
+		proxy := spatial.NewInteractableProxy()
+		if len(extra) >= 1 && extra[0] != "" {
+			proxy.SetTargetID(extra[0])
+		}
+		if len(extra) >= 2 {
+			if f, err := strconv.ParseFloat(extra[1], 32); err == nil {
+				proxy.SetTargetEntityID(uint64(f))
+			}
+		}
+		if len(extra) >= 3 {
+			if bv, err := strconv.ParseBool(extra[2]); err == nil {
+				proxy.SetHighlight(bv)
+			}
+		}
+		obj.AddComponent(proxy)
+		return proxy, nil
 	case "FractureComponent":
 		hp := float32(15.0)
 		if len(extra) >= 1 {
@@ -961,6 +978,25 @@ func (b *LuaBridge) setComponentField(comp engine.Component, field string, valTo
 			return nil
 		case "script_name", "scriptname":
 			c.ScriptName = rawVal
+			return nil
+		}
+	case *spatial.InteractableProxy:
+		switch fLower {
+		case "target_id", "targetid":
+			c.SetTargetID(rawVal)
+			return nil
+		case "target_entity_id", "targetentityid":
+			if f, err := strconv.ParseUint(valTokens[0], 10, 64); err == nil {
+				c.SetTargetEntityID(f)
+				return nil
+			}
+			return fmt.Errorf("invalid target_entity_id %q", valTokens[0])
+		case "highlight_on_focus", "highlightonfocus":
+			bv, err := strconv.ParseBool(valTokens[0])
+			if err != nil {
+				return err
+			}
+			c.SetHighlight(bv)
 			return nil
 		}
 	case *spatial.InteractiveComponent:

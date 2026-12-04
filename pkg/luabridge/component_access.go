@@ -181,6 +181,7 @@ func (b *LuaBridge) registerComponentClassGlobals() {
 		{[]string{"RigidBody"}, "RigidBody", "*spatial.RigidBody"},
 		{[]string{"CharacterController"}, "CharacterController", "*spatial.CharacterController"},
 		{[]string{"InteractiveComponent", "Interactive"}, "InteractiveComponent", "*spatial.InteractiveComponent"},
+		{[]string{"InteractableProxy", "InteractiveProxy"}, "InteractableProxy", "*spatial.InteractableProxy"},
 		{[]string{"FractureComponent", "Fracture"}, "FractureComponent", "*spatial.FractureComponent"},
 		{[]string{"ScriptComponent"}, "ScriptComponent", "*luabridge.ScriptComponent"},
 		{[]string{"PointLight", "PointLightComponent"}, "PointLight", "*components.PointLightComponent"},
@@ -213,22 +214,23 @@ func (b *LuaBridge) registerComponentClassGlobals() {
 
 func (b *LuaBridge) wrapBuiltinComponentMetatables() {
 	metatableToCanon := map[string]string{
-		luaTransformTypeName:        "Transform",
-		luaMeshTypeName:             "Mesh",
-		luaMeshRenderableTypeName:   "MeshRenderable",
-		luaRenderableTypeName:       "Renderable",
-		luaRenderable2DTypeName:     "Renderable2D",
-		luaRigidBodyTypeName:        "RigidBody",
-		luaInteractiveTypeName:      "InteractiveComponent",
-		luaFractureTypeName:         "FractureComponent",
-		luaScriptComponentTypeName:  "ScriptComponent",
-		luaPointLightTypeName:       "PointLight",
-		luaSpotLightTypeName:        "SpotLight",
-		luaDirectionalLightTypeName: "DirectionalLight",
-		luaSunLightTypeName:         "SunLight",
-		luaMaterialTypeName:         "Material",
-		luaConstraintTypeName:       "Constraint",
-		luaCharacterTypeName:        "CharacterController",
+		luaTransformTypeName:         "Transform",
+		luaMeshTypeName:              "Mesh",
+		luaMeshRenderableTypeName:    "MeshRenderable",
+		luaRenderableTypeName:        "Renderable",
+		luaRenderable2DTypeName:      "Renderable2D",
+		luaRigidBodyTypeName:         "RigidBody",
+		luaInteractiveTypeName:       "InteractiveComponent",
+		luaInteractableProxyTypeName: "InteractableProxy",
+		luaFractureTypeName:          "FractureComponent",
+		luaScriptComponentTypeName:   "ScriptComponent",
+		luaPointLightTypeName:        "PointLight",
+		luaSpotLightTypeName:         "SpotLight",
+		luaDirectionalLightTypeName:  "DirectionalLight",
+		luaSunLightTypeName:          "SunLight",
+		luaMaterialTypeName:          "Material",
+		luaConstraintTypeName:        "Constraint",
+		luaCharacterTypeName:         "CharacterController",
 	}
 
 	for mtName, canonName := range metatableToCanon {
@@ -1222,6 +1224,8 @@ func resolveComponentAlias(name string) string {
 		return "CharacterController"
 	case "interactive", "interactivecomponent", "*spatial.interactivecomponent":
 		return "InteractiveComponent"
+	case "interactableproxy", "interactiveproxy", "interactable_proxy", "*spatial.interactableproxy":
+		return "InteractableProxy"
 	case "fracture", "fracturecomponent", "*spatial.fracturecomponent":
 		return "FractureComponent"
 	case "script", "scriptcomponent", "*luabridge.scriptcomponent":
@@ -1257,6 +1261,8 @@ func componentReflectType(name string) reflect.Type {
 		return reflect.TypeOf((*spatial.CharacterController)(nil))
 	case "InteractiveComponent":
 		return reflect.TypeOf((*spatial.InteractiveComponent)(nil))
+	case "InteractableProxy":
+		return reflect.TypeOf((*spatial.InteractableProxy)(nil))
 	case "FractureComponent":
 		return reflect.TypeOf((*spatial.FractureComponent)(nil))
 	case "ScriptComponent":
@@ -1296,6 +1302,8 @@ func componentCanonicalName(comp engine.Component) string {
 		return "CharacterController"
 	case *spatial.InteractiveComponent:
 		return "InteractiveComponent"
+	case *spatial.InteractableProxy:
+		return "InteractableProxy"
 	case *spatial.FractureComponent:
 		return "FractureComponent"
 	case *ScriptComponent:
@@ -1344,6 +1352,9 @@ func pushEngineComponent(L *lua.LState, comp engine.Component) bool {
 		return true
 	case *spatial.InteractiveComponent:
 		pushInteractive(L, c)
+		return true
+	case *spatial.InteractableProxy:
+		pushInteractableProxy(L, c)
 		return true
 	case *spatial.FractureComponent:
 		pushFracture(L, c)

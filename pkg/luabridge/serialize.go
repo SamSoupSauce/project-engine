@@ -115,6 +115,12 @@ func buildComponentSummaryJSON(c engine.Component) componentSummaryJSON {
 			"hovered":      typed.Hovered,
 			"held":         typed.Held,
 		}
+	case *spatial.InteractableProxy:
+		summary.Details = map[string]any{
+			"target_id":          typed.TargetID,
+			"target_entity_id":   typed.TargetEntityID,
+			"highlight_on_focus": typed.HighlightOnFocus,
+		}
 	case *spatial.FractureComponent:
 		summary.Details = map[string]any{
 			"health":      typed.Health,

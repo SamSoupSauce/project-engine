@@ -329,6 +329,23 @@ func (s *BaseScene) FindByID(id string) *GameObject {
 	return nil
 }
 
+// GetEntity is a concise lookup alias for numeric instance IDs.
+func (s *BaseScene) GetEntity(id uint64) *GameObject { return s.FindByEntityID(id) }
+
+// FindByEntityID returns the first GameObject with the matching stable numeric
+// instance ID, or nil.
+func (s *BaseScene) FindByEntityID(id uint64) *GameObject {
+	if id == 0 {
+		return nil
+	}
+	for _, obj := range s.collectAllObjects(false) {
+		if obj != nil && obj.EntityID() == id {
+			return obj
+		}
+	}
+	return nil
+}
+
 // FindByName returns the first GameObject in the scene with the matching Name, or nil.
 func (s *BaseScene) FindByName(name string) *GameObject {
 	for _, obj := range s.collectAllObjects(false) {

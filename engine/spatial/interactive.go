@@ -36,6 +36,9 @@ type InteractionOption struct {
 	// HitPart is the concrete child object under the reticle for the current
 	// hover, when it differs from the interactive owner (e.g. top/bottom drawer).
 	HitPart *engine.GameObject
+	// Context carries the exact raycast identity when the verb is forwarded
+	// through an InteractableProxy.
+	Context *InteractContext
 }
 
 // InteractiveComponent marks a GameObject as raycast-interactable with highlight tint,
@@ -60,6 +63,8 @@ type InteractiveComponent struct {
 	HighlightWholeTree bool
 	// outlineTargets are the concrete objects currently carrying the hover outline.
 	outlineTargets []*engine.GameObject
+	// HoveredProxy is set when focus arrived through an InteractableProxy.
+	HoveredProxy *InteractableProxy
 }
 
 // NewInteractiveComponent creates an enabled InteractiveComponent with default highlight styling.
@@ -187,6 +192,7 @@ func (ic *InteractiveComponent) SetHoveredTarget(target *engine.GameObject, hove
 	if ic == nil {
 		return
 	}
+	ic.HoveredProxy = nil
 	if !ic.Enabled {
 		hovered = false
 	}
@@ -237,6 +243,87 @@ func (ic *InteractiveComponent) SetHoveredTarget(target *engine.GameObject, hove
 	for _, obj := range ic.outlineTargets {
 		applyOutlineToObject(obj, true, tint, width)
 	}
+}
+
+// SetHoveredProxy applies the proxy-filtered hover pass. The host component is
+// notified that it has focus, but only proxy owners whose HighlightOnFocus flag
+// is true participate in the outline. All sibling/descendant proxies pointing
+// at the same governing target are considered together.
+func (ic *InteractiveComponent) SetHoveredProxy(proxy *InteractableProxy, hovered bool) {
+	if ic == nil {
+		return
+	}
+	if !ic.Enabled {
+		hovered = false
+	}
+	ic.Hovered = hovered
+	ic.HoveredProxy = proxy
+	if !hovered {
+		tint, width := ic.outlineStyle()
+		for _, old := range ic.outlineTargets {
+			applyOutlineToObject(old, false, tint, width)
+		}
+		ic.outlineTargets = ic.outlineTargets[:0]
+		return
+	}
+	if ic.Owner == nil || proxy == nil {
+		return
+	}
+	tint, width := ic.outlineStyle()
+	for _, old := range ic.outlineTargets {
+		applyOutlineToObject(old, false, tint, width)
+	}
+	ic.outlineTargets = ic.outlineTargets[:0]
+
+	proxies := FindProxiesForTarget(ic.Owner, proxy)
+	if !containsProxy(proxies, proxy) {
+		proxies = append(proxies, proxy)
+	}
+	seen := make(map[*engine.GameObject]bool)
+	for _, candidate := range proxies {
+		if candidate == nil || !candidate.HighlightOnFocus || candidate.Owner == nil {
+			continue
+		}
+		before := len(ic.outlineTargets)
+		ic.collectOutlineTargets(candidate.Owner)
+		for _, obj := range ic.outlineTargets[before:] {
+			if !seen[obj] {
+				seen[obj] = true
+				applyOutlineToObject(obj, true, tint, width)
+			}
+		}
+	}
+}
+
+func containsProxy(list []*InteractableProxy, target *InteractableProxy) bool {
+	for _, item := range list {
+		if item == target {
+			return true
+		}
+	}
+	return false
+}
+
+func (ic *InteractiveComponent) outlineStyle() (engine.Color, float32) {
+	tint := engine.Color{
+		R: floatToColorByte(ic.HighlightTint[0]),
+		G: floatToColorByte(ic.HighlightTint[1]),
+		B: floatToColorByte(ic.HighlightTint[2]),
+		A: floatToColorByte(ic.HighlightTint[3]),
+	}
+	if tint.A == 0 {
+		tint = engine.Color{
+			R: floatToColorByte(DefaultHighlightTint[0]),
+			G: floatToColorByte(DefaultHighlightTint[1]),
+			B: floatToColorByte(DefaultHighlightTint[2]),
+			A: floatToColorByte(DefaultHighlightTint[3]),
+		}
+	}
+	width := ic.OutlineWidth
+	if width <= 0 {
+		width = engine.DefaultOutlineGain
+	}
+	return tint, width
 }
 
 // collectOutlineTargets walks a prop subtree and records every object that has
@@ -352,12 +439,21 @@ func ResolveInteractiveFromHit(world *PhysicsWorld, scene engine.Scene, hit engi
 }
 
 // ResolveInteractiveHitTargets resolves three things: the GameObject that owns
-// the InteractiveComponent, that component, and the concrete object actually
-// hit by the ray. The last value is what should receive the hover outline for
-// multi-part props such as a side table with separate top/bottom drawers.
-func ResolveInteractiveHitTargets(world *PhysicsWorld, scene engine.Scene, hit engine.RaycastHit) (*engine.GameObject, *InteractiveComponent, *engine.GameObject) {
+// InteractiveHitResult is the detailed result of resolving a physics hit.
+// The legacy ResolveInteractiveHitTargets wrapper intentionally keeps its
+// three-value signature for existing content.
+type InteractiveHitResult struct {
+	Owner     *engine.GameObject
+	Component *InteractiveComponent
+	Part      *engine.GameObject
+	Proxy     *InteractableProxy
+}
+
+// ResolveInteractiveHit resolves the interactive owner, component, concrete hit
+// part, and optional forwarding proxy for a raycast hit.
+func ResolveInteractiveHit(world *PhysicsWorld, scene engine.Scene, hit engine.RaycastHit) InteractiveHitResult {
 	if !hit.Hit {
-		return nil, nil, nil
+		return InteractiveHitResult{}
 	}
 
 	var obj *engine.GameObject
@@ -386,7 +482,7 @@ func ResolveInteractiveHitTargets(world *PhysicsWorld, scene engine.Scene, hit e
 		}
 	}
 	if obj == nil {
-		return nil, nil, nil
+		return InteractiveHitResult{}
 	}
 	hitObj := obj
 	// Some prefabs use one coarse body on the interactive root while the actual
@@ -399,14 +495,49 @@ func ResolveInteractiveHitTargets(world *PhysicsWorld, scene engine.Scene, hit e
 		}
 	}
 
-	// Walk up parent chain in case a collider is mounted on a child node of an interactive prefab.
+	// A direct InteractiveComponent on the concrete hit object wins over a
+	// proxy on an ancestor, matching the explicit interaction contract.
+	if ic := FindInteractiveComponent(hitObj); ic != nil && ic.Enabled {
+		return InteractiveHitResult{Owner: hitObj, Component: ic, Part: hitObj}
+	}
+
+	// An explicit proxy on the hit object resolves to its governing host.
+	if proxy := FindInteractableProxy(hitObj); proxy != nil {
+		if target := proxy.ResolveTarget(scene); target != nil {
+			if ic := FindInteractiveComponent(target); ic != nil && ic.Enabled {
+				return InteractiveHitResult{Owner: target, Component: ic, Part: hitObj, Proxy: proxy}
+			}
+		}
+	}
+	// If the collider owner itself carries a proxy (coarse root body), use it.
+	if hitObj != obj {
+		if proxy := FindInteractableProxy(obj); proxy != nil {
+			if target := proxy.ResolveTarget(scene); target != nil {
+				if ic := FindInteractiveComponent(target); ic != nil && ic.Enabled {
+					return InteractiveHitResult{Owner: target, Component: ic, Part: hitObj, Proxy: proxy}
+				}
+			}
+		}
+	}
+
+	// Legacy fallback: walk up the collider owner's parent chain for content
+	// that predates explicit proxies.
 	for cur := obj; cur != nil; cur = cur.Parent {
 		if ic := FindInteractiveComponent(cur); ic != nil {
 			if ic.Enabled {
-				return cur, ic, hitObj
+				return InteractiveHitResult{Owner: cur, Component: ic, Part: hitObj}
 			}
-			return cur, nil, hitObj
+			return InteractiveHitResult{Owner: cur, Component: nil, Part: hitObj}
 		}
 	}
-	return obj, nil, hitObj
+	return InteractiveHitResult{Owner: obj, Part: hitObj}
+}
+
+// ResolveInteractiveHitTargets resolves the interactive owner, component, and
+// concrete object actually hit by the ray. The part is what receives the hover
+// outline for multi-part props such as a side table with separate drawers.
+// See ResolveInteractiveHit for proxy details.
+func ResolveInteractiveHitTargets(world *PhysicsWorld, scene engine.Scene, hit engine.RaycastHit) (*engine.GameObject, *InteractiveComponent, *engine.GameObject) {
+	res := ResolveInteractiveHit(world, scene, hit)
+	return res.Owner, res.Component, res.Part
 }

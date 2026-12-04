@@ -33,6 +33,7 @@ type InteractionResult struct {
 	Action       string
 	Target       *engine.GameObject
 	Option       spatial.InteractionOption
+	Context      *spatial.InteractContext
 	GrabbedProp  *engine.GameObject
 	ThrownProp   *engine.GameObject
 	MenuOpened   bool
@@ -46,6 +47,8 @@ type InteractionState struct {
 	// HoveredPart is the exact collider/renderable child hit by the reticle
 	// (e.g. Top Drawer vs Bottom Drawer). Nil means the interactive owner itself.
 	HoveredPart         *engine.GameObject
+	HoveredProxy        *spatial.InteractableProxy
+	HoverContext        spatial.InteractContext
 	ActiveHeldProp      *engine.GameObject
 	ActiveHeldBody      *spatial.RigidBody
 	CarryHands          int     // 1 for normal/light props, 2 for heavy props
@@ -134,12 +137,14 @@ func (c *Controller) Update(cam CameraPose, dt float32) InteractionResult {
 		}
 	}
 
-	target, comp, part := spatial.ResolveInteractiveHitTargets(c.World, c.Scene, hit)
+	resolved := spatial.ResolveInteractiveHit(c.World, c.Scene, hit)
+	target, comp, part := resolved.Owner, resolved.Component, resolved.Part
 	if comp == nil {
 		target = nil
 		part = nil
 	}
-	c.setHoverTarget(target, comp, part)
+	ctx := spatial.NewInteractContext(c.Actor, part, hit.Point, hit.Normal)
+	c.setHoverTargetInfo(target, comp, part, resolved.Proxy, ctx)
 
 	var res InteractionResult
 	if c.State.PressActive && !c.State.IsMenuOpen {
@@ -169,17 +174,34 @@ func (c *Controller) SetHoverTargetDirectly(target *engine.GameObject) {
 	if c == nil {
 		return
 	}
+	hitPart := target
 	comp := spatial.FindInteractiveComponent(target)
+	proxy := spatial.FindInteractableProxy(target)
+	if comp == nil && proxy != nil {
+		if host := proxy.ResolveTarget(target.GetScene()); host != nil {
+			if hostComp := spatial.FindInteractiveComponent(host); hostComp != nil && hostComp.Enabled {
+				target = host
+				comp = hostComp
+			}
+		}
+	}
 	if comp != nil && !comp.Enabled {
 		comp = nil
 	}
 	if comp == nil {
 		target = nil
+		hitPart = nil
 	}
-	c.setHoverTarget(target, comp, target)
+	ctx := spatial.NewInteractContext(c.Actor, hitPart, engine.Vector3{}, engine.Vector3{})
+	c.setHoverTargetInfo(target, comp, hitPart, proxy, ctx)
 }
 
 func (c *Controller) setHoverTarget(target *engine.GameObject, comp *spatial.InteractiveComponent, part *engine.GameObject) {
+	ctx := spatial.NewInteractContext(c.Actor, part, engine.Vector3{}, engine.Vector3{})
+	c.setHoverTargetInfo(target, comp, part, spatial.FindInteractableProxy(part), ctx)
+}
+
+func (c *Controller) setHoverTargetInfo(target *engine.GameObject, comp *spatial.InteractiveComponent, part *engine.GameObject, proxy *spatial.InteractableProxy, ctx spatial.InteractContext) {
 	// While carrying a prop, do not highlight arbitrary background geometry or drop hold prompts.
 	if c.State.ActiveHeldProp != nil {
 		if c.State.HoveredComp != nil && c.State.HoveredEntity != c.State.ActiveHeldProp {
@@ -188,7 +210,7 @@ func (c *Controller) setHoverTarget(target *engine.GameObject, comp *spatial.Int
 		return
 	}
 
-	if c.State.HoveredEntity == target && c.State.HoveredComp == comp && c.State.HoveredPart == part {
+	if c.State.HoveredEntity == target && c.State.HoveredComp == comp && c.State.HoveredPart == part && c.State.HoveredProxy == proxy {
 		return
 	}
 
@@ -196,8 +218,14 @@ func (c *Controller) setHoverTarget(target *engine.GameObject, comp *spatial.Int
 	c.State.HoveredEntity = target
 	c.State.HoveredComp = comp
 	c.State.HoveredPart = part
+	c.State.HoveredProxy = proxy
+	c.State.HoverContext = ctx
 	if comp != nil {
-		comp.SetHoveredTarget(part, true)
+		if proxy != nil {
+			comp.SetHoveredProxy(proxy, true)
+		} else {
+			comp.SetHoveredTarget(part, true)
+		}
 	}
 
 	if c.State.IsMenuOpen && c.DismissMenuOnHoverLoss && target != c.State.MenuTarget {
@@ -210,11 +238,17 @@ func (c *Controller) setHoverTarget(target *engine.GameObject, comp *spatial.Int
 // is what lets a side table highlight only the drawer under the reticle.
 func (c *Controller) clearHovered() {
 	if c.State.HoveredComp != nil {
-		c.State.HoveredComp.SetHoveredTarget(c.State.HoveredPart, false)
+		if c.State.HoveredProxy != nil {
+			c.State.HoveredComp.SetHoveredProxy(c.State.HoveredProxy, false)
+		} else {
+			c.State.HoveredComp.SetHoveredTarget(c.State.HoveredPart, false)
+		}
 	}
 	c.State.HoveredEntity = nil
 	c.State.HoveredComp = nil
 	c.State.HoveredPart = nil
+	c.State.HoveredProxy = nil
+	c.State.HoverContext = spatial.InteractContext{}
 }
 
 // OnInteractPressed starts tracking hold duration for tap vs. long-press interaction.
@@ -495,6 +529,10 @@ func (c *Controller) executeOption(target *engine.GameObject, opt spatial.Intera
 	if opt.HitPart == nil {
 		opt.HitPart = c.State.HoveredPart
 	}
+	if opt.Context == nil {
+		ctx := c.State.HoverContext
+		opt.Context = &ctx
+	}
 	if c.OnLuaVerb != nil && (opt.LuaHook != "" || opt.Verb != spatial.VerbNone) {
 		if err := c.OnLuaVerb(target, opt); err != nil {
 			return InteractionResult{Target: target, Option: opt}, err
@@ -508,6 +546,7 @@ func (c *Controller) executeOption(target *engine.GameObject, opt spatial.Intera
 		Action:   opt.Label,
 		Target:   target,
 		Option:   opt,
+		Context:  opt.Context,
 	}, nil
 }
 

@@ -161,7 +161,7 @@ func (b *LuaBridge) newInteractionDispatcher(ctrl *interaction.Controller) inter
 		ud := b.L.Get(-1)
 		b.L.Pop(1)
 		// Preserve the historical global-hook contract for non-Interact hooks:
-		// (self, label, hit_part_or_verb).
+		// (self, label, hit_part_or_verb, [context]).
 		var partArg lua.LValue = lua.LNumber(option.Verb)
 		if option.HitPart != nil {
 			id := option.HitPart.ID
@@ -176,7 +176,7 @@ func (b *LuaBridge) newInteractionDispatcher(ctrl *interaction.Controller) inter
 			Fn:      fn,
 			NRet:    0,
 			Protect: true,
-		}, ud, lua.LString(option.Label), partArg)
+		}, ud, lua.LString(option.Label), partArg, pushInteractContext(b.L, option.Context))
 	}
 }
 
@@ -203,6 +203,7 @@ func (b *LuaBridge) dispatchInteract(target *engine.GameObject, option spatial.I
 	args := []lua.LValue{
 		lua.LString(targetName),
 		gameObjectArg(b.L, actor),
+		pushInteractContext(b.L, option.Context),
 	}
 	if count, err := b.callObjectHook(b.L, target, "Interact", args); err != nil {
 		return err
@@ -220,7 +221,7 @@ func (b *LuaBridge) dispatchInteract(target *engine.GameObject, option spatial.I
 		Fn:      fn,
 		NRet:    0,
 		Protect: true,
-	}, self, args[0], args[1])
+	}, self, args[0], args[1], args[2])
 }
 
 // BindInteractionController wires this LuaBridge as the Lua verb callback dispatcher for ctrl.
@@ -249,4 +250,20 @@ func checkInteractive(L *lua.LState, idx int) *spatial.InteractiveComponent {
 	}
 	L.ArgError(idx, "InteractiveComponent expected")
 	return nil
+}
+
+func pushInteractContext(L *lua.LState, ctx *spatial.InteractContext) lua.LValue {
+	if L == nil {
+		return lua.LNil
+	}
+	tbl := L.NewTable()
+	if ctx == nil {
+		return tbl
+	}
+	tbl.RawSetString("initiator_id", lua.LNumber(ctx.InitiatorID))
+	tbl.RawSetString("hit_entity_id", lua.LNumber(ctx.HitEntityID))
+	tbl.RawSetString("hit_entity_name", lua.LString(ctx.HitEntityName))
+	tbl.RawSetString("hit_point", vec3ToTable(L, ctx.HitPoint))
+	tbl.RawSetString("hit_normal", vec3ToTable(L, ctx.HitNormal))
+	return tbl
 }
