@@ -34,11 +34,14 @@ type ESP32C3Options struct {
 // ESP32C3 is a deterministic ESP32-C3 RV32IMC profile with the active UART0 and
 // GPIO registers plus read-as-written setup scratchpads.
 type ESP32C3 struct {
-	Bus   *MemoryBus
-	Core  *CoreRV32VM
-	Pins  *VirtualPinBus
-	UART0 *ESP32C3UART0
-	GPIO  *ESP32C3GPIO
+	Bus        *MemoryBus
+	Core       *CoreRV32VM
+	Pins       *VirtualPinBus
+	UART0      *ESP32C3UART0
+	GPIO       *ESP32C3GPIO
+	Interrupts *InterruptMatrix
+	Matrix     *InterruptMatrix
+	SysTimer   *SysTimer
 }
 
 // NewESP32C3 creates the profile. It accepts zero or one options value so
@@ -72,6 +75,11 @@ func NewESP32C3(options ...ESP32C3Options) *ESP32C3 {
 
 	uart := NewESP32C3UART0(pins)
 	gpio := NewESP32C3GPIO(pins)
+	matrix := NewInterruptMatrix()
+	timer := NewSysTimer()
+	matrix.BindSource(InterruptSourceUART0, uart)
+	matrix.BindSource(InterruptSourceGPIO, gpio)
+	matrix.BindSource(InterruptSourceSysTimerTarget0, timer)
 	bus := &MemoryBus{
 		Flash:     flash,
 		FlashBase: ESP32C3FlashIBusBase,
@@ -85,6 +93,8 @@ func NewESP32C3(options ...ESP32C3Options) *ESP32C3 {
 		MMIO: []MMIORegion{
 			{Base: ESP32C3UART0Base, Size: UARTRegEnd, Device: uart},
 			{Base: ESP32C3GPIOBase, Size: GPIORegEnd, Device: gpio},
+			{Base: ESP32C3SysTimerBase, Size: ESP32C3SysTimerSize, Device: timer},
+			{Base: ESP32C3InterruptMatrixBase, Size: ESP32C3InterruptMatrixSize, Device: matrix},
 			{Base: ESP32C3RTCCntlBase, Size: ESP32C3SetupSize, Device: NewScratchpad("RTC_CNTL", ESP32C3SetupSize)},
 			{Base: ESP32C3IOMuxBase, Size: ESP32C3SetupSize, Device: NewScratchpad("IO_MUX", ESP32C3SetupSize)},
 			{Base: ESP32C3SystemBase, Size: ESP32C3SetupSize, Device: NewScratchpad("SYSTEM", ESP32C3SetupSize)},
@@ -92,10 +102,11 @@ func NewESP32C3(options ...ESP32C3Options) *ESP32C3 {
 	}
 	core := NewCoreRV32VM(bus)
 	core.ISAFlags = ISAFlags{ExtI: true, ExtM: true, ExtC: true}
+	core.Interrupts = matrix
 	core.ClockHz = opts.ClockHz
 	if core.ClockHz == 0 {
 		core.ClockHz = ESP32C3DefaultClockHz
 	}
 	core.PC = ESP32C3FlashIBusBase
-	return &ESP32C3{Bus: bus, Core: core, Pins: pins, UART0: uart, GPIO: gpio}
+	return &ESP32C3{Bus: bus, Core: core, Pins: pins, UART0: uart, GPIO: gpio, Interrupts: matrix, Matrix: matrix, SysTimer: timer}
 }

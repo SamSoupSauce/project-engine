@@ -18,6 +18,7 @@ const (
 	CauseStoreAddressMisaligned       = uint32(6)
 	CauseStoreAccessFault             = uint32(7)
 	CauseECALLFromMMode               = uint32(11)
+	CauseMachineExternalInterrupt     = uint32(11)
 )
 
 // TrapError is a deterministic, structured core failure. The core also updates
@@ -73,11 +74,14 @@ type CoreRV32VM struct {
 	MCycle  uint64
 
 	Bus        *MemoryBus
+	Interrupts *InterruptMatrix
 	Symbols    []ELFSymbol
 	Trap       *TrapError
 	RetireHook func(TraceEntry)
 
-	cycleAccum float64
+	isWaitingForInterrupt bool
+	lastIRQMask           uint32
+	cycleAccum            float64
 }
 
 func NewCoreRV32VM(bus *MemoryBus) *CoreRV32VM {
@@ -98,14 +102,42 @@ func (c *CoreRV32VM) StepCycles(n uint64) error {
 		if c.Halted {
 			return nil
 		}
+		c.EvaluateIRQs()
+		if c.isWaitingForInterrupt {
+			if c.pendingIRQ() {
+				c.isWaitingForInterrupt = false
+				if c.MStatus&(1<<3) != 0 {
+					c.vectorInterrupt()
+					continue
+				}
+			} else {
+				// WFI consumes the remainder of the requested budget until a
+				// mapped, enabled interrupt arrives.
+				c.MCycle += n - i
+				return nil
+			}
+		}
+		if c.MIP&c.MIE != 0 && c.MStatus&(1<<3) != 0 {
+			c.vectorInterrupt()
+			continue
+		}
 		wfi, err := c.stepOne()
 		if err != nil {
 			return err
 		}
-		if wfi && !c.anyIRQPending() {
-			remaining := n - i - 1
-			c.MCycle += remaining
-			return nil
+		if wfi {
+			c.isWaitingForInterrupt = true
+			if c.pendingIRQ() {
+				c.isWaitingForInterrupt = false
+				if c.MStatus&(1<<3) != 0 {
+					c.vectorInterrupt()
+					continue
+				}
+			} else {
+				remaining := n - i - 1
+				c.MCycle += remaining
+				return nil
+			}
 		}
 	}
 	return nil
@@ -135,16 +167,44 @@ func (c *CoreRV32VM) stepPeripherals(dtSeconds float64) {
 	}
 }
 
-func (c *CoreRV32VM) anyIRQPending() bool {
-	if c.MIP != 0 {
-		return true
+// EvaluateIRQs samples the interrupt matrix and refreshes the mapped bits in
+// mip. The previous mapped mask is cleared first so remapping a source cannot
+// leave a stale CPU interrupt line asserted.
+func (c *CoreRV32VM) EvaluateIRQs() {
+	if c.Interrupts == nil {
+		return
 	}
-	for i := range c.Bus.MMIO {
-		if c.Bus.MMIO[i].Device != nil && c.Bus.MMIO[i].Device.IRQPending() {
-			return true
-		}
+	c.Interrupts.Refresh()
+	active := c.Interrupts.CPUInterrupts()
+	c.MIP = (c.MIP &^ c.lastIRQMask) | active
+	c.lastIRQMask = active
+}
+
+func (c *CoreRV32VM) pendingIRQ() bool {
+	c.EvaluateIRQs()
+	return c.MIP&c.MIE != 0
+}
+
+// WaitingForInterrupt reports whether WFI has stalled the core.
+func (c *CoreRV32VM) WaitingForInterrupt() bool { return c.isWaitingForInterrupt }
+
+func (c *CoreRV32VM) vectorInterrupt() {
+	c.MEPC = c.PC
+	c.MCause = CauseMachineExternalInterrupt
+	c.PC = c.MTVec
+	if c.ISAFlags.ExtC {
+		c.PC &^= 1
+	} else {
+		c.PC &^= 3
 	}
-	return false
+	if c.MStatus&(1<<3) != 0 {
+		c.MStatus |= 1 << 7
+	} else {
+		c.MStatus &^= 1 << 7
+	}
+	c.MStatus &^= 1 << 3
+	c.MStatus = (c.MStatus &^ (3 << 11)) | (3 << 11)
+	c.Trap = nil
 }
 
 var errTrapVector = errors.New("rv32: trap vectored")
