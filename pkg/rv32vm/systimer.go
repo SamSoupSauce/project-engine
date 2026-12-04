@@ -60,6 +60,9 @@ func (s *SysTimer) SetTarget(target uint64) {
 // SetComparator is an alias for SetTarget.
 func (s *SysTimer) SetComparator(target uint64) { s.SetTarget(target) }
 
+// SetTarget0 is an alias for SetTarget.
+func (s *SysTimer) SetTarget0(target uint64) { s.SetTarget(target) }
+
 // Advance adds monotonic ticks and updates comparator state.
 func (s *SysTimer) Advance(ticks uint64) {
 	s.Counter += ticks
